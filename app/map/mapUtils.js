@@ -22,6 +22,21 @@ const decodePbfTile = (buffer, typeName, x, y, z) => {
 };
 
 export const fetchMvtLayerData = async (typeName, bounds, buildDate, options = {}) => {
+    const isLocalDataSource = typeof process !== 'undefined'
+        && process.env
+        && process.env.NEXT_PUBLIC_DATA_SOURCE === 'local';
+
+    if (isLocalDataSource) {
+        const params = new URLSearchParams({
+            typeName,
+            bbox: [bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()].join(','),
+            format: 'pbf',
+        });
+        if (buildDate) params.set('buildDate', buildDate);
+
+        return fetchWithRetry(`/api/layers?${params.toString()}`, options);
+    }
+
     const z = 18;
     const southWest = getTile(bounds.getWest(), bounds.getSouth(), z);
     const northEast = getTile(bounds.getEast(), bounds.getNorth(), z);

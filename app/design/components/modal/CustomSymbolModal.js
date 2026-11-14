@@ -11,7 +11,9 @@ const EDITOR_HEIGHT = 550;
 const GRID_SIZE = 1;
 const INITIAL_ZOOM = 50;
 const MIN_ZOOM = 10;
-const MAX_ZOOM = 200;
+const MAX_ZOOM = 60;
+const GRID_LABEL_FONT_SIZE = 12;
+const GRID_LABEL_OFFSET = 4;
 
 function getCircleThroughPoints(first, middle, last) {
   const denominator = 2 * (first.x * (middle.y - last.y) + middle.x * (last.y - first.y) + last.x * (first.y - middle.y));
@@ -125,6 +127,16 @@ function normalizeShapes(shapes) {
         }))
       };
       if (shape.fill) normalizedShape.fill = shape.fill;
+      if (shape.centerLine) {
+        normalizedShape.centerLine = shape.centerLine.map(point => ({ x: point.x, y: point.y }));
+        normalizedShape.strokeWidth = shape.strokeWidth;
+        normalizedShape.startCap = shape.startCap || (shape.arrowEnd ? 'stub' : 'stub');
+        normalizedShape.endCap = shape.endCap || (shape.arrowEnd ? 'arrow' : 'stub');
+        normalizedShape.arrowEnd = normalizedShape.endCap === 'arrow';
+        normalizedShape.centerlineCornerMode = shape.centerlineCornerMode || 'rounded';
+        normalizedShape.outerCornerRadius = shape.outerCornerRadius ?? (shape.strokeWidth * 0.5);
+        normalizedShape.innerCornerRadius = shape.innerCornerRadius ?? (shape.strokeWidth * 1.5);
+      }
       return normalizedShape;
     })
   };
@@ -168,6 +180,140 @@ function roundCoordinate(value, decimals = 3) {
   return Math.round(value * factor) / factor;
 }
 
+function lineIntersection(first, firstDirection, second, secondDirection) {
+  const determinant = firstDirection.x * secondDirection.y - firstDirection.y * secondDirection.x;
+  if (Math.abs(determinant) < 0.0001) return null;
+  const difference = { x: second.x - first.x, y: second.y - first.y };
+  const scale = (difference.x * secondDirection.y - difference.y * secondDirection.x) / determinant;
+  return {
+    x: first.x + firstDirection.x * scale,
+    y: first.y + firstDirection.y * scale
+  };
+}
+
+function getCenterlineOutline(centerLine, strokeWidth, startCap, endCap, cornerMode = 'rounded', outerCornerRadius = 2, innerCornerRadius = 6) {
+  const halfWidth = strokeWidth / 2;
+  const useRoundedCorners = cornerMode === 'rounded';
+  const sides = { left: [], right: [] };
+  const trumpetArcs = [];
+  const segmentDirections = centerLine.slice(0, -1).map((point, index) => {
+    const next = centerLine[index + 1];
+    const length = Math.hypot(next.x - point.x, next.y - point.y) || 1;
+    return {
+      x: (next.x - point.x) / length,
+      y: (next.y - point.y) / length
+    };
+  });
+  const getOffset = (point, direction, side) => ({
+    x: point.x - direction.y * halfWidth * side,
+    y: point.y + direction.x * halfWidth * side
+  });
+
+  ['left', 'right'].forEach((sideName, sideIndex) => {
+    const side = sideIndex === 0 ? 1 : -1;
+    sides[sideName].push(getOffset(centerLine[0], segmentDirections[0], side));
+    for (let index = 1; index < centerLine.length - 1; index += 1) {
+      const previousDirection = segmentDirections[index - 1];
+      const nextDirection = segmentDirections[index];
+      const previousOffset = getOffset(centerLine[index], previousDirection, side);
+      const nextOffset = getOffset(centerLine[index], nextDirection, side);
+      const intersection = lineIntersection(previousOffset, previousDirection, nextOffset, nextDirection)
+        || { x: (previousOffset.x + nextOffset.x) / 2, y: (previousOffset.y + nextOffset.y) / 2 };
+      const turn = previousDirection.x * nextDirection.y - previousDirection.y * nextDirection.x;
+      const isOuterCorner = Math.abs(turn) > 0.0001 && side * turn > 0;
+      const requestedRadius = Number(isOuterCorner ? outerCornerRadius : innerCornerRadius);
+      const cornerRadius = useRoundedCorners
+        && Math.abs(turn) > 0.0001
+        && Number.isFinite(requestedRadius)
+        ? Math.max(0, requestedRadius)
+        : 0;
+      sides[sideName].push(
+        { ...intersection, radius: cornerRadius }
+      );
+    }
+    const lastIndex = centerLine.length - 1;
+    sides[sideName].push(getOffset(centerLine[lastIndex], segmentDirections.at(-1), side));
+  });
+
+  const applyTrumpetCap = (endIndex, direction) => {
+    const isStart = endIndex === 0;
+    const cap = isStart ? startCap : endCap;
+    if (cap !== 'trumpet') return;
+    const outwardShift = 1;
+    [sides.left, sides.right].forEach((sidePoints, sideIndex) => {
+      const pointIndex = isStart ? 0 : sidePoints.length - 1;
+      const point = sidePoints[pointIndex];
+      const side = sideIndex === 0 ? 1 : -1;
+      const controlPoint = {
+        ...point,
+        x: point.x + direction.x * outwardShift * (isStart ? 1 : -1),
+        y: point.y + direction.y * outwardShift * (isStart ? 1 : -1),
+        radius: 0
+      };
+      point.x -= direction.y * side * outwardShift;
+      point.y += direction.x * side * outwardShift;
+      point.radius = 0;
+      sidePoints.splice(isStart ? pointIndex + 1 : pointIndex, 0, controlPoint);
+      trumpetArcs.push({
+        startPoint: isStart
+          ? (sideIndex === 0 ? point : controlPoint)
+          : (sideIndex === 0 ? controlPoint : point),
+        endPoint: isStart
+          ? (sideIndex === 0 ? controlPoint : point)
+          : (sideIndex === 0 ? point : controlPoint),
+        radius: outwardShift,
+        direction: 1,
+        sweep: 0
+      });
+    });
+  };
+  applyTrumpetCap(0, segmentDirections[0]);
+  applyTrumpetCap(centerLine.length - 1, segmentDirections.at(-1));
+
+  if (endCap === 'arrow') {
+    const lastDirection = segmentDirections.at(-1);
+    const arrowShoulder = {
+      x: centerLine.at(-1).x - lastDirection.x * halfWidth,
+      y: centerLine.at(-1).y - lastDirection.y * halfWidth
+    };
+    sides.left[sides.left.length - 1] = {
+      x: arrowShoulder.x - lastDirection.y * halfWidth,
+      y: arrowShoulder.y + lastDirection.x * halfWidth
+    };
+    sides.right[sides.right.length - 1] = {
+      x: arrowShoulder.x + lastDirection.y * halfWidth,
+      y: arrowShoulder.y - lastDirection.x * halfWidth
+    };
+    return {
+      vertex: [...sides.left, centerLine.at(-1), ...sides.right.reverse()],
+      arcs: trumpetArcs
+    };
+  }
+  if (startCap === 'arrow') {
+    const firstDirection = segmentDirections[0];
+    const arrowShoulder = {
+      x: centerLine[0].x + firstDirection.x * halfWidth,
+      y: centerLine[0].y + firstDirection.y * halfWidth
+    };
+    sides.left[0] = {
+      x: arrowShoulder.x + firstDirection.y * halfWidth,
+      y: arrowShoulder.y - firstDirection.x * halfWidth
+    };
+    sides.right[0] = {
+      x: arrowShoulder.x - firstDirection.y * halfWidth,
+      y: arrowShoulder.y + firstDirection.x * halfWidth
+    };
+    return {
+      vertex: [sides.left[0], ...sides.left.slice(1), ...sides.right.reverse()],
+      arcs: trumpetArcs
+    };
+  }
+  return {
+    vertex: [...sides.left, ...sides.right.reverse()],
+    arcs: trumpetArcs
+  };
+}
+
 export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialName = 'CustomSymbol', existingNames = [] }) {
   const canvasElementRef = useRef(null);
   const dialogElementRef = useRef(null);
@@ -185,6 +331,20 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
   const closedRef = useRef(false);
   const toolRef = useRef('line');
   const [tool, setTool] = useState('line');
+  const [drawingMode, setDrawingMode] = useState('outline');
+  const drawingModeRef = useRef('outline');
+  const [strokeWidth, setStrokeWidth] = useState('4');
+  const strokeWidthRef = useRef(4);
+  const [centerlineCornerMode, setCenterlineCornerMode] = useState('rounded');
+  const centerlineCornerModeRef = useRef('rounded');
+  const [outerCornerRadius, setOuterCornerRadius] = useState('2');
+  const outerCornerRadiusRef = useRef(2);
+  const [innerCornerRadius, setInnerCornerRadius] = useState('6');
+  const innerCornerRadiusRef = useRef(6);
+  const [startCap, setStartCap] = useState('stub');
+  const startCapRef = useRef('stub');
+  const [endCap, setEndCap] = useState('stub');
+  const endCapRef = useRef('stub');
   const [name, setName] = useState('CustomSymbol');
   const [pointCount, setPointCount] = useState(0);
   const [vertexCount, setVertexCount] = useState(0);
@@ -211,6 +371,7 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
   const [arcInputs, setArcInputs] = useState({ radius: '2', length: '', angle: '' });
   const arcInputsRef = useRef({ radius: '2', length: '', angle: '' });
   const snapEnabledRef = useRef(true);
+  const settingsInitializedRef = useRef(false);
   const snapHintRef = useRef(null);
   const updateVertexRef = useRef(null);
   const updateSegmentRef = useRef(null);
@@ -224,7 +385,44 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
 
   useEffect(() => {
     if (!isOpen || !canvasElementRef.current) return undefined;
-    setName(initialName);
+    if (!settingsInitializedRef.current) {
+      setName(initialName);
+      toolRef.current = 'line';
+      setTool('line');
+      snapEnabledRef.current = true;
+      setSnapEnabled(true);
+      fillModeRef.current = 'default';
+      setFillMode('default');
+      fillColorRef.current = '#ffffff';
+      setFillColor('#ffffff');
+      drawingModeRef.current = 'outline';
+      setDrawingMode('outline');
+      strokeWidthRef.current = 4;
+      setStrokeWidth('4');
+      centerlineCornerModeRef.current = 'rounded';
+      setCenterlineCornerMode('rounded');
+      outerCornerRadiusRef.current = 2;
+      setOuterCornerRadius('2');
+      innerCornerRadiusRef.current = 6;
+      setInnerCornerRadius('6');
+      startCapRef.current = 'stub';
+      setStartCap('stub');
+      endCapRef.current = 'stub';
+      setEndCap('stub');
+      coordinateModeRef.current = 'cartesian';
+      setCoordinateMode('cartesian');
+      arcModeRef.current = 'radius-point';
+      setArcMode('radius-point');
+      tangentToLastRef.current = false;
+      setTangentToLast(false);
+      arcDirectionRef.current = 'auto';
+      setArcDirection('auto');
+      arcSizeRef.current = 'small';
+      setArcSize('small');
+      arcInputsRef.current = { radius: '2', length: '', angle: '' };
+      setArcInputs(arcInputsRef.current);
+      settingsInitializedRef.current = true;
+    }
     const fabricCanvas = new Canvas(canvasElementRef.current, {
       width: EDITOR_WIDTH,
       height: EDITOR_HEIGHT,
@@ -234,19 +432,19 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
     fabricCanvasRef.current = fabricCanvas;
     fabricCanvas.setZoom(INITIAL_ZOOM);
     const resizeCanvas = () => {
-      const canvasRatio = EDITOR_WIDTH / EDITOR_HEIGHT;
       const dialogWidth = dialogElementRef.current?.clientWidth || EDITOR_WIDTH;
-      const maxCanvasHeight = Math.max(220, Math.min(EDITOR_HEIGHT, window.innerHeight * 0.58));
-      const availableWidth = Math.max(320, Math.min(EDITOR_WIDTH, dialogWidth - 40, maxCanvasHeight * canvasRatio));
-      const availableHeight = availableWidth * EDITOR_HEIGHT / EDITOR_WIDTH;
-      fabricCanvas.setDimensions({ width: availableWidth, height: availableHeight });
+      const maxCanvasHeight = Math.max(300, Math.min(EDITOR_HEIGHT, window.innerHeight * 0.68));
+      const canvasColumnWidth = canvasElementRef.current?.parentElement?.clientWidth || dialogWidth - 40;
+      const canvasWidth = Math.max(320, Math.min(EDITOR_WIDTH, canvasColumnWidth));
+      const canvasHeight = Math.max(240, maxCanvasHeight);
+      fabricCanvas.setDimensions({ width: canvasWidth, height: canvasHeight });
       //fabricCanvas.absolutePan({ x: 0, y: 0 });
       if (fabricCanvas.wrapperEl) {
-        fabricCanvas.wrapperEl.style.width = `${availableWidth}px`;
-        fabricCanvas.wrapperEl.style.height = `${availableHeight}px`;
+        fabricCanvas.wrapperEl.style.width = `${canvasWidth}px`;
+        fabricCanvas.wrapperEl.style.height = `${canvasHeight}px`;
       }
-      canvasElementRef.current.style.width = `${availableWidth}px`;
-      canvasElementRef.current.style.height = `${availableHeight}px`;
+      canvasElementRef.current.style.width = `${canvasWidth}px`;
+      canvasElementRef.current.style.height = `${canvasHeight}px`;
       drawGrid();
     };
     const resizeObserver = new ResizeObserver(resizeCanvas);
@@ -265,28 +463,10 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
     selectedVertexLabelRef.current = null;
     setSegmentEntries([]);
     setSelectedSegmentKey(null);
-    snapEnabledRef.current = true;
-    setSnapEnabled(true);
     setNameError('');
-    fillModeRef.current = 'default';
-    setFillMode('default');
-    fillColorRef.current = '#ffffff';
-    setFillColor('#ffffff');
     const initialPointerValues = { x: '0', y: '0', length: '0', angle: '0' };
     pointerValuesRef.current = initialPointerValues;
     setPointerValues(initialPointerValues);
-    coordinateModeRef.current = 'cartesian';
-    setCoordinateMode('cartesian');
-    arcModeRef.current = 'radius-point';
-    setArcMode('radius-point');
-    tangentToLastRef.current = false;
-    setTangentToLast(false);
-    arcDirectionRef.current = 'auto';
-    setArcDirection('auto');
-    arcSizeRef.current = 'small';
-    setArcSize('small');
-    arcInputsRef.current = { radius: '2', length: '', angle: '' };
-    setArcInputs(arcInputsRef.current);
 
     const clearEditorGuides = ({ clearSnapHint = false } = {}) => {
       fabricCanvas.getObjects().filter(object => object.isEditorGuide).forEach(object => fabricCanvas.remove(object));
@@ -306,15 +486,17 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
       const sceneRight = (width - transform[4]) / transform[0];
       const sceneBottom = (height - transform[5]) / transform[3];
       const gridStep = GRID_SIZE * (zoom < INITIAL_ZOOM * 0.75 ? 2 : zoom > INITIAL_ZOOM * 2.5 ? 0.5 : 1);
+      const labelFontSize = GRID_LABEL_FONT_SIZE / zoom;
+      const labelOffset = GRID_LABEL_OFFSET / zoom;
       const firstColumn = Math.floor(sceneLeft / gridStep) * gridStep;
       const firstRow = Math.floor(sceneTop / gridStep) * gridStep;
       for (let x = firstColumn; x <= sceneRight; x += gridStep) {
         fabricCanvas.add(new Line([x, sceneTop, x, sceneBottom], { stroke: '#34434a', strokeWidth: 0.02, selectable: false, evented: false, isEditorGrid: true }));
-        fabricCanvas.add(new Text(`${roundCoordinate(x, 1)}`, { left: x + 0.15, top: Math.max(sceneTop + 0.15, 0.15), fill: '#8ea3aa', fontSize: 0.25, selectable: false, evented: false, isEditorGrid: true }));
+        fabricCanvas.add(new Text(`${roundCoordinate(x, 1)}`, { left: x + labelOffset, top: Math.max(sceneTop + labelOffset, labelOffset), fill: '#8ea3aa', fontSize: labelFontSize, selectable: false, evented: false, isEditorGrid: true }));
       }
       for (let y = firstRow; y <= sceneBottom; y += gridStep) {
         fabricCanvas.add(new Line([sceneLeft, y, sceneRight, y], { stroke: '#34434a', strokeWidth: 0.02, selectable: false, evented: false, isEditorGrid: true }));
-        fabricCanvas.add(new Text(`${roundCoordinate(y, 1)}`, { left: Math.max(sceneLeft + 0.15, 0.15), top: y + 0.15, fill: '#8ea3aa', fontSize: 0.25, selectable: false, evented: false, isEditorGrid: true }));
+        fabricCanvas.add(new Text(`${roundCoordinate(y, 1)}`, { left: Math.max(sceneLeft + labelOffset, labelOffset), top: y + labelOffset, fill: '#8ea3aa', fontSize: labelFontSize, selectable: false, evented: false, isEditorGrid: true }));
       }
       fabricCanvas.add(new Line([0, sceneTop, 0, sceneBottom], { stroke: '#6b8b95', strokeWidth: 0.04, selectable: false, evented: false, isEditorGrid: true }));
       fabricCanvas.add(new Line([sceneLeft, 0, sceneRight, 0], { stroke: '#6b8b95', strokeWidth: 0.04, selectable: false, evented: false, isEditorGrid: true }));
@@ -409,6 +591,7 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
       setVertexCount(vertices.length);
       syncVertexCoordinates();
       setSegmentCount(segmentHistoryRef.current.length);
+      if (drawingModeRef.current === 'centerline') redrawShapesRef.current?.();
       return { markers, preview: previous ? fabricCanvas.getObjects().at(-1) : null };
     };
     const updatePointerValues = point => {
@@ -435,27 +618,54 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
       const shapes = [...completedShapesRef.current, ...(shapeRef.current.vertex.length ? [shapeRef.current] : [])];
       let vertexOffset = 0;
       shapes.forEach(shape => {
-        shape.vertex.forEach((vertex, index) => {
+        const isCompletedShape = completedShapesRef.current.includes(shape);
+        const isCenterlineShape = !!shape.centerLine || (drawingModeRef.current === 'centerline' && !isCompletedShape);
+        const centerlineVertices = isCenterlineShape && !shape.centerLine ? shape.vertex : shape.centerLine;
+        const centerlineOutline = isCenterlineShape && centerlineVertices.length >= 2
+          ? getCenterlineOutline(
+            centerlineVertices,
+            shape.strokeWidth || strokeWidthRef.current,
+            shape.startCap || (isCompletedShape ? (shape.arrowEnd ? 'stub' : 'stub') : startCapRef.current),
+            shape.endCap || (isCompletedShape ? (shape.arrowEnd ? 'arrow' : 'stub') : endCapRef.current),
+            shape.centerlineCornerMode || centerlineCornerModeRef.current,
+            shape.outerCornerRadius ?? outerCornerRadiusRef.current,
+            shape.innerCornerRadius ?? innerCornerRadiusRef.current
+          )
+          : { vertex: shape.vertex, arcs: [] };
+        const displayVertices = centerlineOutline.vertex;
+        const markerVertices = isCenterlineShape && !isCompletedShape ? shape.vertex : displayVertices;
+        markerVertices.forEach((vertex, index) => {
           addVertexMarker(vertex, `V${vertexOffset + index + 1}`).forEach(object => { object.isEditorShape = true; });
         });
-        const isClosedShape = completedShapesRef.current.includes(shape);
-        const vertices = shape.vertex.map((vertex, index) => ({
+        const isClosedShape = isCompletedShape || isCenterlineShape;
+        const vertices = displayVertices.map((vertex, index) => ({
           ...vertex,
           label: `V${index + 1}`,
           radius: !isClosedShape && (index === 0 || index === shape.vertex.length - 1) ? 0 : vertex.radius
         }));
-        const arcs = shape.arcs.map(arc => ({
-          start: vertices[shape.vertex.indexOf(arc.startPoint)]?.label,
-          end: vertices[shape.vertex.indexOf(arc.endPoint)]?.label,
+        const arcs = [...(centerlineOutline.arcs || []), ...(shape.arcs || [])].map(arc => ({
+          start: vertices[displayVertices.indexOf(arc.startPoint)]?.label
+            || vertices[shape.vertex.indexOf(arc.startPoint)]?.label,
+          end: vertices[displayVertices.indexOf(arc.endPoint)]?.label
+            || vertices[shape.vertex.indexOf(arc.endPoint)]?.label,
           radius: arc.radius,
           direction: arc.direction,
-          sweep: arc.sweep
+          sweep: arc.sweep,
+          startPoint: arc.startPoint,
+          endPoint: arc.endPoint
         })).filter(arc => arc.start && arc.end);
         const path = convertVertexToPathCommands({ vertex: vertices, arcs }, isClosedShape);
         if (path) {
-          fabricCanvas.add(new Path(path, { stroke: '#f5f0df', fill: '', strokeWidth: 0.06, selectable: false, evented: false, isEditorShape: true }));
+          fabricCanvas.add(new Path(path, {
+            stroke: '#f5f0df',
+            fill: isCenterlineShape ? '#f5f0df' : '',
+            strokeWidth: 0.06,
+            selectable: false,
+            evented: false,
+            isEditorShape: true
+          }));
         }
-        vertexOffset += shape.vertex.length;
+        vertexOffset += displayVertices.length;
       });
       fabricCanvas.requestRenderAll();
     };
@@ -527,7 +737,34 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
       return null;
     };
     const completeActiveShape = () => {
-      if (shapeRef.current.vertex.length < 3) return;
+      const minimumVertices = drawingModeRef.current === 'centerline' ? 2 : 3;
+      if (shapeRef.current.vertex.length < minimumVertices) return;
+      if (drawingModeRef.current === 'centerline') {
+        const centerLine = shapeRef.current.vertex.map(point => ({ x: point.x, y: point.y }));
+        const outline = getCenterlineOutline(
+            centerLine,
+            strokeWidthRef.current,
+            startCapRef.current,
+            endCapRef.current,
+            centerlineCornerModeRef.current,
+            outerCornerRadiusRef.current,
+            innerCornerRadiusRef.current
+          );
+        completedShapesRef.current.push({
+          vertex: outline.vertex,
+          arcs: outline.arcs,
+          centerLine,
+          strokeWidth: strokeWidthRef.current,
+          startCap: startCapRef.current,
+          endCap: endCapRef.current,
+          arrowEnd: endCapRef.current === 'arrow',
+          centerlineCornerMode: centerlineCornerModeRef.current,
+          outerCornerRadius: outerCornerRadiusRef.current,
+          innerCornerRadius: innerCornerRadiusRef.current
+        });
+        setCompletedShapeCount(completedShapesRef.current.length);
+        return;
+      }
       const completedShape = {
         vertex: [...shapeRef.current.vertex],
         arcs: [...shapeRef.current.arcs],
@@ -705,6 +942,7 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
     };
     const closeCurrentShape = () => {
       const vertices = shapeRef.current.vertex;
+      if (drawingModeRef.current === 'centerline') return false;
       if (vertices.length < 3) return false;
       if (Math.hypot(vertices.at(-1).x - vertices[0].x, vertices.at(-1).y - vertices[0].y) >= 0.32) {
         fabricCanvas.add(new Line([vertices.at(-1).x, vertices.at(-1).y, vertices[0].x, vertices[0].y], { stroke: '#55d6be', strokeWidth: 0.06, selectable: false, evented: false }));
@@ -741,7 +979,11 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
         && activePointsRef.current.length === 0
         && vertices.length >= 3
         && pointsAreNear(point, vertices[0]);
-      if (!closeAfterArc && activePointsRef.current.length === 0 && vertices.length >= 3 && pointsAreNear(point, vertices[0])) {
+      if (drawingModeRef.current !== 'centerline'
+        && !closeAfterArc
+        && activePointsRef.current.length === 0
+        && vertices.length >= 3
+        && pointsAreNear(point, vertices[0])) {
         closeCurrentShape();
         return;
       }
@@ -885,16 +1127,19 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
   if (!isOpen) return null;
 
   const handleCreate = () => {
-    if (shapeRef.current.vertex.length < 3 && completedShapesRef.current.length === 0) return;
+    const minimumVertices = drawingModeRef.current === 'centerline' ? 2 : 3;
+    if (shapeRef.current.vertex.length < minimumVertices && completedShapesRef.current.length === 0) return;
     const symbolName = name.trim() || 'CustomSymbol';
     if (existingNames.includes(symbolName)) {
       setNameError('A symbol with this name already exists.');
       return;
     }
     setNameError('');
-    if (!closedRef.current) closePolygon();
+    if (drawingModeRef.current === 'centerline') {
+      if (shapeRef.current.vertex.length >= minimumVertices) completeShapeRef.current?.();
+    } else if (!closedRef.current) closePolygon();
     const shapes = [...completedShapesRef.current];
-    if (shapeRef.current.vertex.length >= 3) shapes.push(shapeRef.current);
+    if (drawingModeRef.current === 'outline' && shapeRef.current.vertex.length >= 3) shapes.push(shapeRef.current);
     onCreate(normalizeShapes(shapes), symbolName, color);
     onClose();
   };
@@ -960,7 +1205,12 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
     setVertexCoordinates(listData.vertices);
     setSegmentEntries(listData.segments);
     setSegmentCount(segmentHistoryRef.current.length);
-    fabricCanvasRef.current?.requestRenderAll();
+    redrawShapesRef.current?.();
+    const fabricCanvas = fabricCanvasRef.current;
+    if (fabricCanvas) {
+      fabricCanvas.requestRenderAll();
+      fabricCanvas.renderAll();
+    }
   };
 
   const selectTool = nextTool => {
@@ -969,6 +1219,57 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
     activePointsRef.current = [];
     setPointCount(0);
     setTool(nextTool);
+  };
+
+  const selectDrawingMode = event => {
+    const nextMode = event.target.value;
+    drawingModeRef.current = nextMode;
+    setDrawingMode(nextMode);
+    if (nextMode === 'centerline') {
+      toolRef.current = 'line';
+      setTool('line');
+    }
+    redrawShapesRef.current?.();
+  };
+
+  const updateStrokeWidth = event => {
+    const value = Number(event.target.value);
+    if (!Number.isFinite(value) || value <= 0) return;
+    strokeWidthRef.current = value;
+    setStrokeWidth(event.target.value);
+    redrawShapesRef.current?.();
+  };
+
+  const selectCenterlineCornerMode = event => {
+    const nextMode = event.target.value;
+    centerlineCornerModeRef.current = nextMode;
+    setCenterlineCornerMode(nextMode);
+    redrawShapesRef.current?.();
+  };
+
+  const updateCornerRadius = (corner, value) => {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue) || numericValue < 0) return;
+    if (corner === 'outer') {
+      outerCornerRadiusRef.current = numericValue;
+      setOuterCornerRadius(value);
+    } else {
+      innerCornerRadiusRef.current = numericValue;
+      setInnerCornerRadius(value);
+    }
+    redrawShapesRef.current?.();
+  };
+
+  const selectCap = (capEnd, event) => {
+    const value = event.target.value;
+    if (capEnd === 'start') {
+      startCapRef.current = value;
+      setStartCap(value);
+    } else {
+      endCapRef.current = value;
+      setEndCap(value);
+    }
+    redrawShapesRef.current?.();
   };
 
   const switchCoordinateMode = () => {
@@ -1054,18 +1355,70 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
           <h2 id="custom-symbol-title">Create symbol</h2>
           <button type="button" className="close-button" onClick={onClose} aria-label="Close">x</button>
         </div>
-        <label className="input-label" htmlFor="custom-symbol-name">Name</label>
-        <input id="custom-symbol-name" className={`input-field ${nameError ? 'input-field-error' : ''}`} value={name} onChange={event => { setName(event.target.value); setNameError(''); }} aria-invalid={!!nameError} aria-describedby={nameError ? 'custom-symbol-name-error' : undefined} />
-        {nameError && <p id="custom-symbol-name-error" className="custom-symbol-error">{nameError}</p>}
-        <div className="custom-symbol-top-controls">
-          <div className="custom-symbol-toolbar custom-symbol-tool-row">
-            <button type="button" className={`toggle-button ${tool === 'line' ? 'active' : ''}`} onClick={() => selectTool('line')}>Line</button>
-            <button type="button" className={`toggle-button ${tool === 'arc' ? 'active' : ''}`} onClick={() => selectTool('arc')}>Arc</button>
-            <label className="custom-symbol-check custom-symbol-snap-toggle">
-              <input type="checkbox" checked={snapEnabled} onChange={toggleSnap} />
-              Snap
-            </label>
-          </div>
+        <div className="custom-symbol-workspace">
+          <section className="custom-symbol-controls" aria-label="Symbol controls">
+            <div className="custom-symbol-section">
+              <div className="custom-symbol-section-heading">Symbol setup</div>
+              <label className="input-label" htmlFor="custom-symbol-name">Name</label>
+              <input id="custom-symbol-name" className={`input-field ${nameError ? 'input-field-error' : ''}`} value={name} onChange={event => { setName(event.target.value); setNameError(''); }} aria-invalid={!!nameError} aria-describedby={nameError ? 'custom-symbol-name-error' : undefined} />
+              {nameError && <p id="custom-symbol-name-error" className="custom-symbol-error">{nameError}</p>}
+            </div>
+            <div className="custom-symbol-section">
+              <div className="custom-symbol-section-heading">Drawing tools</div>
+              <div className="custom-symbol-top-controls">
+                <div className="custom-symbol-toolbar custom-symbol-tool-row">
+                  <label className="custom-symbol-coordinate">
+                    <span>Draw</span>
+                    <select className="input-field" value={drawingMode} onChange={selectDrawingMode}>
+                      <option value="outline">Outline</option>
+                      <option value="centerline">Centerline stroke</option>
+                    </select>
+                  </label>
+                  <button type="button" className={`toggle-button ${tool === 'line' ? 'active' : ''}`} onClick={() => selectTool('line')}>Line</button>
+                  <button type="button" className={`toggle-button ${tool === 'arc' ? 'active' : ''}`} onClick={() => selectTool('arc')} disabled={drawingMode === 'centerline'}>Arc</button>
+                  <label className="custom-symbol-check custom-symbol-snap-toggle">
+                    <input type="checkbox" checked={snapEnabled} onChange={toggleSnap} />
+                    Snap
+                  </label>
+                </div>
+              </div>
+            </div>
+        <div className={`custom-symbol-stroke-settings ${drawingMode !== 'centerline' ? 'custom-symbol-control-hidden' : ''}`} aria-hidden={drawingMode !== 'centerline'}>
+          <label className="custom-symbol-coordinate">
+            <span>Stroke width</span>
+            <input className="input-field" type="number" min="0.1" step="0.1" value={strokeWidth} onChange={updateStrokeWidth} />
+          </label>
+          <label className="custom-symbol-coordinate">
+            <span>Corner mode</span>
+            <select className="input-field" value={centerlineCornerMode} onChange={selectCenterlineCornerMode}>
+              <option value="rounded">Rounded</option>
+              <option value="sharp">Sharp</option>
+            </select>
+          </label>
+          <label className="custom-symbol-coordinate">
+            <span>Outer radius</span>
+            <input className="input-field" type="number" min="0" step="0.1" value={outerCornerRadius} onChange={event => updateCornerRadius('outer', event.target.value)} />
+          </label>
+          <label className="custom-symbol-coordinate">
+            <span>Inner radius</span>
+            <input className="input-field" type="number" min="0" step="0.1" value={innerCornerRadius} onChange={event => updateCornerRadius('inner', event.target.value)} />
+          </label>
+          <label className="custom-symbol-coordinate">
+            <span>Start ending</span>
+            <select className="input-field" value={startCap} onChange={event => selectCap('start', event)}>
+              <option value="stub">Stub</option>
+              <option value="arrow">Arrow</option>
+              <option value="trumpet">Trumpet</option>
+            </select>
+          </label>
+          <label className="custom-symbol-coordinate">
+            <span>End ending</span>
+            <select className="input-field" value={endCap} onChange={event => selectCap('end', event)}>
+              <option value="stub">Stub</option>
+              <option value="arrow">Arrow</option>
+              <option value="trumpet">Trumpet</option>
+            </select>
+          </label>
         </div>
         <div className="custom-symbol-fill-settings">
           <label className="custom-symbol-coordinate">
@@ -1128,41 +1481,44 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
             )}
           </div>
         <div className="custom-symbol-toolbar">
-          <span>{tool === 'line' ? 'Click points in sequence' : arcMode === 'radius-point' ? 'Click the arc end point' : 'Click the arc middle, then its end point'}</span>
+          <span>{drawingMode === 'centerline' ? 'Click the stroke centerline points in sequence' : tool === 'line' ? 'Click points in sequence' : arcMode === 'radius-point' ? 'Click the arc end point' : 'Click the arc middle, then its end point'}</span>
           <span>{pointCount} pending points</span>
         </div>
-        <div className={`custom-symbol-coordinates ${tool !== 'line' ? 'custom-symbol-control-hidden' : ''}`} role="group" aria-label="Next vertex coordinates" aria-hidden={tool !== 'line'}>
-          {[
-            ['x', 'X'],
-            ['y', 'Y'],
-            ['length', 'Length'],
-            ['angle', 'Angle']
-          ].map(([key, label]) => (
-            <label key={key} className="custom-symbol-coordinate">
-              <span>{label}</span>
-              <input
-                className={`input-field ${coordinateMode === 'cartesian' ? (key === 'length' || key === 'angle' ? 'coordinate-display' : '') : (key === 'x' || key === 'y' ? 'coordinate-display' : '')}`}
-                type="number"
-                step="0.1"
-                value={pointerValues[key]}
-                readOnly={coordinateMode === 'cartesian' ? key === 'length' || key === 'angle' : key === 'x' || key === 'y'}
-                onKeyDown={handleCoordinateKeyDown}
-                onChange={event => {
-                  if (coordinateMode === 'cartesian' ? key === 'length' || key === 'angle' : key === 'x' || key === 'y') return;
-                  const nextValues = { ...pointerValuesRef.current, [key]: event.target.value };
-                  pointerValuesRef.current = nextValues;
-                  setPointerValues(nextValues);
-                }}
-              />
-            </label>
-          ))}
-          <button type="button" className="toggle-button" onClick={switchCoordinateMode}>
-            Edit {coordinateMode === 'cartesian' ? 'Length / Angle' : 'X / Y'}
-          </button>
-          <button type="button" className="toggle-button" onClick={() => addNextVertexRef.current?.()} disabled={isClosed || tool !== 'line'}>Add next vertex</button>
-        </div>
-        <div className="custom-symbol-editor-row">
-          <canvas ref={canvasElementRef} className="custom-symbol-canvas" aria-label="Custom symbol drawing canvas" />
+          </section>
+          <div className="custom-symbol-editor-row">
+          <div className="custom-symbol-canvas-column">
+            <canvas ref={canvasElementRef} className="custom-symbol-canvas" aria-label="Custom symbol drawing canvas" />
+            <div className={`custom-symbol-coordinates ${tool !== 'line' ? 'custom-symbol-control-hidden' : ''}`} role="group" aria-label="Next vertex coordinates" aria-hidden={tool !== 'line'}>
+              {[
+                ['x', 'X'],
+                ['y', 'Y'],
+                ['length', 'Length'],
+                ['angle', 'Angle']
+              ].map(([key, label]) => (
+                <label key={key} className="custom-symbol-coordinate">
+                  <span>{label}</span>
+                  <input
+                    className={`input-field ${coordinateMode === 'cartesian' ? (key === 'length' || key === 'angle' ? 'coordinate-display' : '') : (key === 'x' || key === 'y' ? 'coordinate-display' : '')}`}
+                    type="number"
+                    step="0.1"
+                    value={pointerValues[key]}
+                    readOnly={coordinateMode === 'cartesian' ? key === 'length' || key === 'angle' : key === 'x' || key === 'y'}
+                    onKeyDown={handleCoordinateKeyDown}
+                    onChange={event => {
+                      if (coordinateMode === 'cartesian' ? key === 'length' || key === 'angle' : key === 'x' || key === 'y') return;
+                      const nextValues = { ...pointerValuesRef.current, [key]: event.target.value };
+                      pointerValuesRef.current = nextValues;
+                      setPointerValues(nextValues);
+                    }}
+                  />
+                </label>
+              ))}
+              <button type="button" className="toggle-button" onClick={switchCoordinateMode}>
+                Edit {coordinateMode === 'cartesian' ? 'Length / Angle' : 'X / Y'}
+              </button>
+              <button type="button" className="toggle-button" onClick={() => addNextVertexRef.current?.()} disabled={isClosed || tool !== 'line'}>Add next vertex</button>
+            </div>
+          </div>
           <aside className="custom-symbol-vertex-list" aria-label="Added vertex coordinates">
             <div className="custom-symbol-vertex-heading">Vertices <span>{vertexCoordinates.length}</span></div>
             {vertexCoordinates.length === 0 ? <span className="custom-symbol-empty-list">No vertices yet</span> : vertexCoordinates.map(vertex => {
@@ -1180,7 +1536,7 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
                     ) : (
                       <><span>X {vertex.x.toFixed(1)}</span><span>Y {vertex.y.toFixed(1)}</span></>
                     )}
-                  </div>
+                    </div>
                   {segment && (
                     <div className={`custom-symbol-segment ${segment.arc && selectedSegmentKey === segment.key ? 'active' : ''}`}>
                       {segment.arc ? (
@@ -1206,12 +1562,13 @@ export default function CustomSymbolModal({ isOpen, onClose, onCreate, initialNa
             })}
           </aside>
         </div>
+        </div>
         <div className="custom-symbol-actions">
           <button type="button" className="toggle-button" onClick={onClose}>Cancel</button>
           <button type="button" className="toggle-button" onClick={clearCanvas}>Clear canvas</button>
           <button type="button" className="toggle-button" onClick={undoLastSegment} disabled={isClosed || !segmentCount}>Undo</button>
-          <button type="button" className="toggle-button" onClick={closePolygon} disabled={isClosed || vertexCount < 3}>Close polygon</button>
-          <button type="button" className="panel-action-button" onClick={handleCreate} disabled={!isClosed && !completedShapeCount}>Add symbol</button>
+          <button type="button" className="toggle-button" onClick={closePolygon} disabled={drawingMode === 'centerline' || isClosed || vertexCount < 3}>Close polygon</button>
+          <button type="button" className="panel-action-button" onClick={handleCreate} disabled={drawingMode === 'centerline' ? vertexCount < 2 && !completedShapeCount : !isClosed && !completedShapeCount}>Add symbol</button>
         </div>
       </div>
     </div>

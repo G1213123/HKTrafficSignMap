@@ -43,7 +43,8 @@ function decodePbfTileToFeatureCollection(tileBuffer, typeName, x, y, z) {
 }
 
 function getDataSource() {
-  // Use local storage in development, Google Cloud Storage in production
+  if (process.env.NEXT_PUBLIC_DATA_SOURCE === 'local') return 'local';
+  if (process.env.NEXT_PUBLIC_DATA_SOURCE === 'cloud') return 'cloud';
   return process.env.NODE_ENV === 'development' ? 'local' : 'cloud';
 }
 

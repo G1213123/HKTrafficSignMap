@@ -63,7 +63,8 @@ async function readManifestFromUrl() {
 }
 
 export async function readMvtManifest() {
-    const preferRemote = process.env.NEXT_PUBLIC_DATA_SOURCE === 'cloud' || process.env.NODE_ENV === 'production';
+    const preferRemote = process.env.NEXT_PUBLIC_DATA_SOURCE !== 'local'
+        && (process.env.NEXT_PUBLIC_DATA_SOURCE === 'cloud' || process.env.NODE_ENV === 'production');
 
     if (preferRemote) {
         const remoteManifest = await readManifestFromUrl();

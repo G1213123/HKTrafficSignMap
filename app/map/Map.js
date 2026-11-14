@@ -238,7 +238,7 @@ export default function Map() {
     const [panError, setPanError] = useState('');
     const [cursorCoordsHK, setCursorCoordsHK] = useState(null);
     const isLocalDataSource = typeof process !== 'undefined' && process.env && process.env.NEXT_PUBLIC_DATA_SOURCE === 'local';
-    const dataLoadMinZoom = isLocalDataSource ? 16 : 18;
+    const dataLoadMinZoom = isLocalDataSource ? 15 : 18;
     const isDarkMode = isBasemapDarkMode(basemapStyleMode);
     const legendEntries = Object.entries(layerLegendDict).filter(([layerName, entry]) => {
         return entry?.showInLegend && activeLayers.has(layerName);
