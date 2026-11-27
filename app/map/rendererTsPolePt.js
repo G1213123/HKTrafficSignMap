@@ -1,5 +1,5 @@
 import maplibregl from 'maplibre-gl';
-import { attachMarkerPopup, buildPopupContent, buildPopupContentWithPreview, createMarkerElement } from './markerDom';
+import { buildPopupContent, buildPopupContentWithPreview, createMarkerElement } from './markerDom';
 import { buildTsAbvPreviewHtml, getTsPreviewUrl } from './rendererTsAbvPt';
 import { getThemeColor } from './mapUtils';
 
@@ -50,7 +50,7 @@ const buildAbvPreviewHtmlForPole = async (poleFeature, abvFeatures = []) => {
     `;
 };
 
-export const renderTsPolePt = async (map, typeName, points, markersRef, activeLayersRef, showRawPoints = false, options = {}) => {
+export const renderTsPolePt = (map, typeName, points, markersRef, activeLayersRef, showRawPoints = false, options = {}) => {
     if (!markersRef.current[typeName]) {
         markersRef.current[typeName] = [];
     }
@@ -59,7 +59,7 @@ export const renderTsPolePt = async (map, typeName, points, markersRef, activeLa
     const abvData = options.layerDataRef?.current?.['csdi:DTAD_TS_ABV_PT'];
     const abvFeatures = Array.isArray(abvData?.features) ? abvData.features : [];
 
-    await Promise.all(points.map(async feature => {
+    points.forEach(feature => {
         const coords = feature.geometry.coordinates;
         if (!coords || isNaN(coords[0]) || isNaN(coords[1])) return;
         
@@ -114,12 +114,24 @@ export const renderTsPolePt = async (map, typeName, points, markersRef, activeLa
             rawMarker = new maplibregl.Marker({ element: rawEl, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(coords);
         }
 
-        const previewHtml = await buildAbvPreviewHtmlForPole(feature, abvFeatures);
-        const popupContent = previewHtml
-            ? buildPopupContentWithPreview(typeName, feature.properties || {}, previewHtml)
-            : buildPopupContent(typeName, feature.properties || {});
+        const popupContent = buildPopupContent(typeName, feature.properties || {});
+        el.addEventListener('click', (event) => {
+            if (window.isMeasuringActive) return;
 
-        attachMarkerPopup(el, map, coords, popupContent);
+            event.stopPropagation();
+            const markerPopup = new maplibregl.Popup({ offset: 15 })
+                .setLngLat(coords)
+                .setHTML(popupContent)
+                .addTo(map);
+
+            buildAbvPreviewHtmlForPole(feature, abvFeatures)
+                .then(previewHtml => {
+                    if (previewHtml && markerPopup.isOpen()) {
+                        markerPopup.setHTML(buildPopupContentWithPreview(typeName, feature.properties || {}, previewHtml));
+                    }
+                })
+                .catch(error => console.error('Failed to load traffic sign pole preview:', error));
+        });
 
         if (activeLayersRef.current.has(typeName)) {
             marker.addTo(map);
@@ -127,5 +139,5 @@ export const renderTsPolePt = async (map, typeName, points, markersRef, activeLa
         }
         markersRef.current[typeName].push(marker);
         if (rawMarker) markersRef.current[typeName].push(rawMarker);
-    }));
+    });
 };

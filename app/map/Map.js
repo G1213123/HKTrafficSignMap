@@ -462,6 +462,7 @@ export default function Map() {
         if (basemapStyleMode === null) return;
         if (mapInstanceRef.current || isInitializingRef.current) return;
         isInitializingRef.current = true;
+        let mouseMoveFrame = null;
 
         let initialCenter = [114.1694, 22.3193];
         let initialZoom = 14;
@@ -518,13 +519,35 @@ export default function Map() {
                 map.addControl(new maplibregl.NavigationControl({ showCompass: true, showZoom: true, visualizePitch: true }), 'top-right');
                 map.addControl(new maplibregl.ScaleControl({ maxWidth: 200, unit: 'metric' }), 'bottom-right');
 
-                map.on('mousemove', (e) => {
-                    try {
-                        ensureEpsg2326Definition();
-                        const [x, y] = proj4('WGS84', 'EPSG:2326', [e.lngLat.lng, e.lngLat.lat]);
-                        setCursorCoordsHK({ x: x.toFixed(2), y: y.toFixed(2) });
-                    } catch (err) { }
-                });
+                ensureEpsg2326Definition();
+                let lastMouseMoveEvent = null;
+                let lastFeatureQueryAt = 0;
+                let lastCoordinateUpdateAt = 0;
+                const handleMapMouseMove = (e) => {
+                    lastMouseMoveEvent = e;
+                    if (mouseMoveFrame !== null) return;
+
+                    mouseMoveFrame = requestAnimationFrame(() => {
+                        mouseMoveFrame = null;
+                        const event = lastMouseMoveEvent;
+                        if (!event) return;
+
+                        const now = performance.now();
+                        if (now - lastFeatureQueryAt >= 33) {
+                            const features = map.queryRenderedFeatures(event.point);
+                            const isClickable = features.some(f => f.source && f.source.startsWith('csdi:'));
+                            map.getCanvas().style.cursor = isClickable ? 'pointer' : '';
+                            lastFeatureQueryAt = now;
+                        }
+
+                        if (now - lastCoordinateUpdateAt >= 100) {
+                            const [x, y] = proj4('WGS84', 'EPSG:2326', [event.lngLat.lng, event.lngLat.lat]);
+                            setCursorCoordsHK({ x: x.toFixed(2), y: y.toFixed(2) });
+                            lastCoordinateUpdateAt = now;
+                        }
+                    });
+                };
+                map.on('mousemove', handleMapMouseMove);
 
                 map.on('load', () => {
                     mapInstanceRef.current = map;
@@ -533,6 +556,7 @@ export default function Map() {
                         syncBasemapLabels(map);
                     }
                     updateScaleIndicator();
+                    updateRoadLabelScale();
                 });
 
                 // Dynamic Icon Scaling CSS Variable
@@ -543,7 +567,15 @@ export default function Map() {
                         mapContainerRef.current.style.setProperty('--map-icon-scale', scale);
                     }
 
-                    // Labels scaling
+                    if (zoom < dataLoadMinZoom) {
+                        setMapMessage(t('Zoom in to level {{zoom}}+ to load data').replace('{{zoom}}', dataLoadMinZoom));
+                    } else {
+                        setMapMessage('');
+                    }
+                };
+
+                const updateRoadLabelScale = () => {
+                    const zoom = map.getZoom();
                     document.querySelectorAll('.road-label').forEach(el => {
                         const sizeMeters = parseFloat(el.getAttribute('data-size-meters'));
                         const lat = parseFloat(el.getAttribute('data-lat'));
@@ -552,15 +584,10 @@ export default function Map() {
                             el.style.fontSize = pxSize + 'px';
                         }
                     });
-
-                    if (zoom < dataLoadMinZoom) {
-                        setMapMessage(t('Zoom in to level {{zoom}}+ to load data').replace('{{zoom}}', dataLoadMinZoom));
-                    } else {
-                        setMapMessage(''); // Let the render handle Data Active / Data Loading display
-                    }
                 };
 
                 map.on('zoom', updateScaleIndicator);
+                map.on('zoomend', updateRoadLabelScale);
                 map.on('moveend', () => {
                     if (!mapInstanceRef.current) return;
                     const c = map.getCenter();
@@ -597,7 +624,6 @@ export default function Map() {
                                             layerDataRef,
                                             isDarkMode: isDarkMode,
                                         });
-                                        applyVisibilityOverlays({ map: mapInstanceRef.current, activeLayers: activeLayersRef.current, markersRef });
                                     }
                                 }
                             })?.finally(() => setPendingFetches(prev => Math.max(0, prev - 1)));
@@ -654,6 +680,10 @@ export default function Map() {
             .catch(e => console.error("Error loading Vector Map Style:", e));
 
         return () => {
+            if (mouseMoveFrame !== null) {
+                cancelAnimationFrame(mouseMoveFrame);
+                mouseMoveFrame = null;
+            }
             if (mapInstanceRef.current) {
                 mapInstanceRef.current.remove();
                 mapInstanceRef.current = null;
@@ -694,7 +724,6 @@ export default function Map() {
                         layerDataRef,
                         isDarkMode: isDarkMode,
                     });
-                    applyVisibilityOverlays({ map: mapInstanceRef.current, activeLayers: activeLayersRef.current, markersRef });
                 }
             }
         })?.finally(() => setPendingFetches(prev => Math.max(0, prev - 1)));
@@ -702,6 +731,7 @@ export default function Map() {
 
     const prefetchLayerData = useCallback((typeName) => {
         if (!mapInstanceRef.current) return;
+        if (activeLayersRef.current.has(typeName)) return;
         if (layerDataRef.current[typeName]) return;
 
         loadLayerData(typeName, {
