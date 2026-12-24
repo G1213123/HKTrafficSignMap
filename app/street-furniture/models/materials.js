@@ -43,27 +43,69 @@ function makeAsphaltTexture() {
   return tex;
 }
 
-function makeBlockPavingTexture() {
+function makeBlockPavingTexture(baseRgb = [164, 166, 168], pattern = 'herringbone') {
+  const size = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#8b8e90';
-  ctx.fillRect(0, 0, 256, 256);
-  const bw = 64;
-  const bh = 32;
-  for (let row = 0; row < 8; row++) {
-    const offset = (row % 2) * (bw / 2);
-    for (let col = -1; col < 5; col++) {
-      const shade = 148 + ((row * 7 + col * 13) % 24);
-      ctx.fillStyle = `rgb(${shade},${shade - 2},${shade - 5})`;
-      ctx.fillRect(col * bw + offset + 2, row * bh + 2, bw - 3, bh - 3);
+  // Joint sand bed color
+  ctx.fillStyle = '#5c5f63';
+  ctx.fillRect(0, 0, size, size);
+
+  const u = size / 8; // 100mm module -> 800mm tile repeated seamlessly
+  const drawBlock = (cx, cy, bw, bh, seed) => {
+    const jitter = ((seed * 37) % 21) - 10;
+    const r = Math.min(245, Math.max(25, baseRgb[0] + jitter));
+    const g = Math.min(245, Math.max(25, baseRgb[1] + jitter));
+    const b = Math.min(245, Math.max(25, baseRgb[2] + jitter));
+    const gap = 3.2;
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(cx + gap, cy + gap, bw - gap * 2, bh - gap * 2);
+    // Subtle 5mm chamfer highlight/shadow edge (H 5102B)
+    ctx.strokeStyle = `rgba(255,255,255,0.28)`;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(cx + gap + 1.8, cy + gap + 1.8, bw - gap * 2 - 3.6, bh - gap * 2 - 3.6);
+    ctx.strokeStyle = `rgba(0,0,0,0.22)`;
+    ctx.strokeRect(cx + gap, cy + gap, bw - gap * 2, bh - gap * 2);
+  };
+
+  if (pattern === 'herringbone') {
+    // True periodic 90° Herringbone with 2×1 blocks on an 8×8 unit grid
+    const drawn = new Set();
+    for (let r = -2; r < 10; r++) {
+      for (let c = -2; c < 10; c++) {
+        // Every cell (c,r) satisfies (c + r) mod 4 === 0 (horiz start) or 2 (vert start)
+        const m = ((c + r) % 4 + 4) % 4;
+        if (m === 0) {
+          const key = `h:${c}:${r}`;
+          if (!drawn.has(key)) {
+            drawn.add(key);
+            drawBlock(c * u, r * u, u * 2, u, (r + 10) * 13 + (c + 10) * 7);
+          }
+        } else if (m === 2) {
+          const key = `v:${c}:${r}`;
+          if (!drawn.has(key)) {
+            drawn.add(key);
+            drawBlock(c * u, r * u, u, u * 2, (r + 10) * 19 + (c + 10) * 11);
+          }
+        }
+      }
+    }
+  } else {
+    // Stretcher bond fallback
+    for (let row = 0; row < 8; row++) {
+      const off = (row % 2) * u;
+      for (let col = -1; col < 5; col++) {
+        drawBlock(col * u * 2 + off, row * u, u * 2, u, row * 17 + col * 23);
+      }
     }
   }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 3);
+  tex.repeat.set(12.5, 4.05); // 10000/800 × 3237/800 true 1:1 200×100mm block scale on HK Roadside
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -454,6 +496,7 @@ export function createMaterialLibrary() {
       map: pavingTex,
       roughness: 0.88,
       metalness: 0.02,
+      userData: { materialLabel: 'Precast Concrete Paving Units — H 5114C 90° Herringbone (Grey)' },
     }),
   };
 }

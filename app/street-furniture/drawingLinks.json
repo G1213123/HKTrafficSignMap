@@ -886,5 +886,87 @@
       "label": "H 2104/1C",
       "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2104-1c.pdf"
     }
+  ],
+  "h5101b": [
+    {
+      "label": "H 5101B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5101b.pdf"
+    },
+    {
+      "label": "H 5102B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5102b.pdf"
+    },
+    {
+      "label": "H 5114C",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5114c.pdf"
+    }
+  ],
+  "h5118e": [
+    {
+      "label": "H 5118E",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5118e.pdf"
+    },
+    {
+      "label": "H 5123B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5123b.pdf"
+    }
+  ],
+  "h5103c": [
+    {
+      "label": "H 5103C",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5103c.pdf"
+    }
+  ],
+  "h5104b": [
+    {
+      "label": "H 5104B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5104b.pdf"
+    }
+  ],
+  "h5125d": [
+    {
+      "label": "H 5125D",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5125d.pdf"
+    },
+    {
+      "label": "H 5126C",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5126c.pdf"
+    },
+    {
+      "label": "H 5136A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5136a.pdf"
+    }
+  ],
+  "h5142": [
+    {
+      "label": "H 5142",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5142.pdf"
+    },
+    {
+      "label": "H 5143",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5143.pdf"
+    }
+  ],
+  "h5144a": [
+    {
+      "label": "H 5144A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5144a.pdf"
+    },
+    {
+      "label": "H 5145A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5145a.pdf"
+    }
+  ],
+  "h5146a": [
+    {
+      "label": "H 5146A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5146a.pdf"
+    }
+  ],
+  "h5117a": [
+    {
+      "label": "H 5117A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_5/pdf/h5117a.pdf"
+    }
   ]
 }

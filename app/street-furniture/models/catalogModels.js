@@ -5,6 +5,7 @@ import { BOLLARD_MODELS } from './categories/bollards.js';
 import { DRAW_PIT_MODELS } from './categories/drawPits.js';
 import { SECTION1_ROAD_MODELS } from './categories/section1Roads.js';
 import { SECTION1_EXTENDED_MODELS } from './categories/section1Extended.js';
+import { SECTION5_PAVING_MODELS } from './categories/section5Paving.js';
 import { TRAFFIC_SIGN_MODELS } from './categories/trafficSigns.js';
 import { TRAFFIC_LIGHT_MODELS } from './categories/trafficLights.js';
 import { STREETSCAPE_ASSEMBLY_MODELS } from './categories/streetscapeAssembly.js';
@@ -12,6 +13,7 @@ import { STREETSCAPE_ASSEMBLY_MODELS } from './categories/streetscapeAssembly.js
 export const HYD_MODELS = [
   ...SECTION1_ROAD_MODELS,
   ...SECTION1_EXTENDED_MODELS,
+  ...SECTION5_PAVING_MODELS,
   ...RAILING_MODELS,
   ...CONCRETE_BARRIER_MODELS,
   ...BEAM_BARRIER_MODELS,
@@ -25,6 +27,7 @@ export const HYD_MODELS = [
 export {
   SECTION1_ROAD_MODELS,
   SECTION1_EXTENDED_MODELS,
+  SECTION5_PAVING_MODELS,
   RAILING_MODELS,
   CONCRETE_BARRIER_MODELS,
   BEAM_BARRIER_MODELS,
