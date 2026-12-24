@@ -1,9 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { useI18n } from './I18nProvider';
 import { normalizeDownloadAsset } from './signDownloadUtils';
 import { getFirebaseAssetUrl } from '../map/mapUtils';
+import { HYD_MODELS } from '../street-furniture/models/catalogModels.js';
+import ModelThumbnail from '../street-furniture/components/ModelThumbnail.js';
+import { CATEGORY_ZH, formatDrawingNo } from '../street-furniture/utils.js';
+import drawingLinks from '../street-furniture/drawingLinks.json';
 
 const lazyLoadScrollState = {
   isScrolling: false,
@@ -92,17 +97,18 @@ const LazyImage = ({ src, alt, className, style }) => {
 };
 
 export default function SignGallery() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [signs, setSigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedSign, setSelectedSign] = useState(null);
+  const [selectedFurniture, setSelectedFurniture] = useState(null);
   const [gridWidth, setGridWidth] = useState(200); // Default card width
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedSignId, setHighlightedSignId] = useState(null);
   const [showDownloadMenu, setShowDownloadMenu] = useState(false);
   const [supersededSet, setSupersededSet] = useState(new Set());
   const downloadRef = useRef(null);
-  const [viewMode, setViewMode] = useState('signs'); // 'signs' | 'roadmarking'
+  const [viewMode, setViewMode] = useState('signs'); // 'signs' | 'roadmarking' | 'streetfurniture'
   const [roadMarkings, setRoadMarkings] = useState(null);
   const [rmLoading, setRmLoading] = useState(false);
   const [rmDimensions, setRmDimensions] = useState({});
@@ -225,6 +231,28 @@ export default function SignGallery() {
     const signNum = e.target.elements.signNumber.value.trim();
     if (!signNum) return;
 
+    if (viewMode === 'streetfurniture') {
+      const q = signNum.toLowerCase().replace(/^h\s*/i, '');
+      const targetSf = HYD_MODELS.find(m =>
+        formatDrawingNo(m.drawingNo).toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q)
+      );
+      if (targetSf) {
+        if (searchQuery) setSearchQuery('');
+        setHighlightedSignId(targetSf.id);
+        setTimeout(() => {
+          const element = document.getElementById(`sf-${targetSf.id}`);
+          if (element) {
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => setHighlightedSignId(null), 2500);
+          }
+        }, 150);
+      } else {
+        alert('Street furniture model not found!');
+      }
+      return;
+    }
+
     const navigateToItem = (item, type) => {
       // Clear search to show the sign if it was hidden
       if (searchQuery) setSearchQuery('');
@@ -315,11 +343,22 @@ export default function SignGallery() {
         setSupersededSet(supSet);
         setLoading(false);
 
-        // Check if there is a 'sign' URL parameter to open immediately
+        // Check if there is a 'tab', 'furniture', or 'sign' URL parameter to open immediately
         if (typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
+          const tabParam = params.get('tab');
+          const furnitureParam = params.get('furniture');
           const signParam = params.get('sign');
-          if (signParam) {
+          if (tabParam === 'streetfurniture' || furnitureParam) {
+            setViewMode('streetfurniture');
+            if (furnitureParam) {
+              const targetSf = HYD_MODELS.find(m => m.id === furnitureParam);
+              if (targetSf) {
+                setSelectedFurniture(targetSf);
+                document.body.style.overflow = 'hidden';
+              }
+            }
+          } else if (signParam) {
             const targetSign = processedSigns.find(s => s.signNumber.toString() === signParam);
             if (targetSign) {
               setSelectedSign(targetSign);
@@ -343,17 +382,32 @@ export default function SignGallery() {
   }, []);
 
   const openModal = (sign) => {
+    setSelectedFurniture(null);
     setSelectedSign(sign);
+    document.body.style.overflow = 'hidden';
+  };
+
+  const openFurnitureModal = (model) => {
+    setSelectedSign(null);
+    setSelectedFurniture(model);
     document.body.style.overflow = 'hidden';
   };
 
   const closeModal = () => {
     setSelectedSign(null);
+    setSelectedFurniture(null);
     setShowDownloadMenu(false);
     document.body.style.overflow = 'auto';
   };
 
   const openRandomSign = () => {
+    if (viewMode === 'streetfurniture') {
+      if (HYD_MODELS.length > 0) {
+        const randomIndex = Math.floor(Math.random() * HYD_MODELS.length);
+        openFurnitureModal(HYD_MODELS[randomIndex]);
+      }
+      return;
+    }
     if (signs.length > 0) {
       const randomIndex = Math.floor(Math.random() * signs.length);
       openModal(signs[randomIndex]);
@@ -419,16 +473,37 @@ export default function SignGallery() {
 
   const groupedRoadMarkings = groupCollection(filteredRoadMarkings);
 
+  const filteredFurniture = HYD_MODELS.filter(m => {
+    if (!searchQuery) return true;
+    const lowerQuery = searchQuery.toLowerCase();
+    return (
+      m.drawingNo.toLowerCase().includes(lowerQuery) ||
+      m.title.toLowerCase().includes(lowerQuery) ||
+      m.category.toLowerCase().includes(lowerQuery)
+    );
+  });
+
+  const groupedFurniture = filteredFurniture.reduce((acc, item) => {
+    if (!acc[item.category]) acc[item.category] = [];
+    acc[item.category].push(item);
+    return acc;
+  }, {});
+
+  const furnitureCategories = Object.keys(groupedFurniture);
+  const sfCatLabel = (cat) => (locale === 'zh' ? CATEGORY_ZH[cat] || cat : cat);
+
   const currentGrouped = viewMode === 'signs' ? groupedSigns : groupedRoadMarkings;
 
-  const sortedCategories = Object.keys(currentGrouped).sort((a, b) => {
-    const numA = parseInt(a);
-    const numB = parseInt(b);
-    if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
-    if (a === 'Others') return 1;
-    if (b === 'Others') return -1;
-    return a.localeCompare(b);
-  });
+  const sortedCategories = viewMode === 'streetfurniture'
+    ? furnitureCategories
+    : Object.keys(currentGrouped).sort((a, b) => {
+        const numA = parseInt(a);
+        const numB = parseInt(b);
+        if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+        if (a === 'Others') return 1;
+        if (b === 'Others') return -1;
+        return a.localeCompare(b);
+      });
 
   return (
     <>
@@ -451,6 +526,9 @@ export default function SignGallery() {
           </button>
           <button className={`view-tab ${viewMode === 'roadmarking' ? 'active' : ''}`} onClick={() => setViewMode('roadmarking')}>
             {t('Road Marking')} <span className="tab-count">{roadMarkings ? roadMarkings.length : 0}</span>
+          </button>
+          <button className={`view-tab ${viewMode === 'streetfurniture' ? 'active' : ''}`} onClick={() => setViewMode('streetfurniture')}>
+            {t('Street Furniture')} <span className="tab-count">{filteredFurniture.length}</span>
           </button>
         </div>
         <div className="gallery-controls">
@@ -501,7 +579,9 @@ export default function SignGallery() {
           <ul>
             {sortedCategories.map(category => (
               <li key={category}>
-                <a href={`#category-${category.replace(/\s+/g, '-')}`}>{t(category)}</a>
+                <a href={`#category-${category.replace(/\s+/g, '-')}`}>
+                  {viewMode === 'streetfurniture' ? sfCatLabel(category) : t(category)}
+                </a>
               </li>
             ))}
           </ul>
@@ -548,6 +628,48 @@ export default function SignGallery() {
                 </div>
               </div>
             ))
+          ) : viewMode === 'streetfurniture' ? (
+            sortedCategories.length > 0 ? (
+              sortedCategories.map(category => (
+                <div key={category} id={`category-${category.replace(/\s+/g, '-')}`} className="category-section">
+                  <h2 className="category-title">{sfCatLabel(category)}</h2>
+                  <div
+                    className="catalogue-grid"
+                    style={{
+                      gridTemplateColumns: `repeat(auto-fill, minmax(${gridWidth}px, 1fr))`,
+                      gap: `${Math.max(0.5, gridWidth / 150)}rem`
+                    }}
+                  >
+                    {groupedFurniture[category].map((model) => (
+                      <div
+                        key={model.id}
+                        id={`sf-${model.id}`}
+                        className={`sign-card ${highlightedSignId === model.id ? 'highlight-flash' : ''}`}
+                        onClick={() => openFurnitureModal(model)}
+                      >
+                        <ModelThumbnail
+                          model={model}
+                          style={{
+                            padding: `${Math.max(0.2, gridWidth / 200)}rem`,
+                            aspectRatio: '1.6/1'
+                          }}
+                        />
+                        <div className="sign-info">
+                          <div className="sign-number" style={{ fontSize: `${Math.max(0.8, gridWidth / 200)}rem` }}>
+                            {formatDrawingNo(model.drawingNo)}
+                          </div>
+                          <div className="sign-name" style={{ fontSize: `${Math.max(0.7, gridWidth / 250)}rem` }}>
+                            {model.title}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-center p-4">No matching street furniture models found.</div>
+            )
           ) : (
             rmLoading ? (
               <div className="text-center p-4">Loading road marking data...</div>
@@ -741,6 +863,67 @@ export default function SignGallery() {
                       </div>
                     )}
                   </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedFurniture && (
+        <div className="modal-overlay" onClick={closeModal}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={closeModal}>&times;</button>
+
+            <div className="modal-body">
+              <div className="modal-image-container">
+                <ModelThumbnail model={selectedFurniture} eager highRes />
+              </div>
+
+              <div className="modal-details">
+                <h2 className="modal-title">{formatDrawingNo(selectedFurniture.drawingNo)}</h2>
+
+                <div className="modal-info-section">
+                  <h3>{t('Description')}</h3>
+                  <p>{selectedFurniture.title}</p>
+
+                  <h3>{t('Category')}</h3>
+                  <p>{sfCatLabel(selectedFurniture.category)}</p>
+
+                  <h3>{t('Reference No.')}</h3>
+                  <div className="sf-ref-links">
+                    {(drawingLinks[selectedFurniture.id] || [{ label: selectedFurniture.drawingNo, url: selectedFurniture.pdfUrl }]).map((link) => (
+                      <a
+                        key={link.url}
+                        className="modal-link"
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {link.label} ↗
+                      </a>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="modal-actions">
+                  <Link
+                    href={`/street-furniture?model=${encodeURIComponent(selectedFurniture.id)}`}
+                    className="btn btn-primary"
+                    onClick={closeModal}
+                    style={{ textDecoration: 'none', textAlign: 'center' }}
+                  >
+                    {t('View in 3D')}
+                  </Link>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      navigator.clipboard.writeText(`${window.location.origin}/sign-index?tab=streetfurniture&furniture=${selectedFurniture.id}`);
+                      alert('Link copied to clipboard');
+                    }}
+                  >
+                    {t('Share')}
+                  </button>
                 </div>
               </div>
             </div>
