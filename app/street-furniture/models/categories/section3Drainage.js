@@ -951,7 +951,7 @@ export const SECTION3_DRAINAGE_MODELS = [
         });
       }
 
-      // 4. Concrete gully surround (solid mass around Ø450 pot for H 3109B/10B; hollow 150 mm walls for in-situ H 3107A/08A)
+      // 4. Concrete gully surround (pierced for hollow outlet pipe — ZERO concrete blocking the bore!)
       const wallT = 150;
       const innerL = 520;
       const innerW = isFormer ? 520 : 565;
@@ -962,6 +962,49 @@ export const SECTION3_DRAINAGE_MODELS = [
       const wallH = wallTopY - baseH;
       const potOuterR = 245;
       const potInnerR = 225;
+      const slopeRad = 0.1; // min. 1:10 fall
+
+      // Outlet pipe dimensions (starts flush at chamber/pot inner face!)
+      const innerR = isFormer ? 75 : 112.5;
+      const outerR = innerR + 14;
+      const pipeLen = isFormer ? 720 : 620;
+      const pipeYStart = baseH + (isFormer ? 430 : 340);
+      const pipeZStart = isFormer ? chamberCenterZ + potInnerR : chamberCenterZ + innerW / 2;
+      const pipeZMid = pipeZStart + (pipeLen / 2) * Math.cos(slopeRad);
+      const pipeYMid = pipeYStart - (pipeLen / 2) * Math.sin(slopeRad);
+
+      // Hole center Y at the wall mid-plane (tracks exact 1:10 pipe centerline!)
+      const holeOffsetAt = (zWorld) => pipeYStart - (zWorld - pipeZStart) * Math.tan(slopeRad);
+
+      // Helper: Extrude a vertical wall slab along +Z with a clean circular bore for the outlet pipe
+      const addPiercedWallZ = (wMm, yBotMm, yTopMm, zStartMm, zDepthMm, holeRMm, label) => {
+        const hMm = yTopMm - yBotMm;
+        const zMid = zStartMm + zDepthMm / 2;
+        const holeY = holeOffsetAt(zMid) - yBotMm;
+        const wShape = new THREE.Shape();
+        wShape.moveTo(-wMm / 2, 0);
+        wShape.lineTo(wMm / 2, 0);
+        wShape.lineTo(wMm / 2, hMm);
+        wShape.lineTo(-wMm / 2, hMm);
+        wShape.closePath();
+        if (holeRMm > 0 && holeY - holeRMm > 4 && holeY + holeRMm < hMm - 4) {
+          const hole = new THREE.Path();
+          hole.absarc(0, holeY, holeRMm, 0, Math.PI * 2, true);
+          wShape.holes.push(hole);
+        }
+        const geo = new THREE.ExtrudeGeometry(wShape, {
+          depth: zDepthMm,
+          bevelEnabled: false,
+          curveSegments: 28,
+        });
+        geo.scale(mm(1), mm(1), mm(1));
+        const mesh = new THREE.Mesh(geo, mats.concreteExposed);
+        mesh.position.set(0, mm(yBotMm), mm(zStartMm));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        tagObject(mesh, label, `${wMm} × ${zDepthMm} × ${hMm} mm (Ø${holeRMm * 2} bore)`, 'Grade 20/20 Concrete');
+        group.add(mesh);
+      };
 
       // Base slab
       createBoxMm(group, outerL, baseH, outerW, mats.concreteExposed, {
@@ -974,33 +1017,56 @@ export const SECTION3_DRAINAGE_MODELS = [
       });
 
       if (isFormer) {
-        // H 3109B / H 3110B: SOLID concrete surround filling EVERY void between outer box walls and circular Ø490 pot OD!
-        const surrOuter = new THREE.Shape();
-        surrOuter.moveTo(-outerL / 2, -outerW / 2);
-        surrOuter.lineTo(outerL / 2, -outerW / 2);
-        surrOuter.lineTo(outerL / 2, outerW / 2);
-        surrOuter.lineTo(-outerL / 2, outerW / 2);
-        surrOuter.closePath();
-        const potCut = new THREE.Path();
-        potCut.absarc(0, 0, potOuterR, 0, Math.PI * 2, true);
-        surrOuter.holes.push(potCut);
+        // H 3109B / H 3110B: SOLID concrete surround filling EVERY void around the circular Ø490 pot OD,
+        // with a clean circular Ø178 bore punched straight through the front zone so the pipe is 100% OPEN!
+        const surrFrontZ = chamberCenterZ + outerW / 2;
+        const notchHalfX = Math.max(10, outerR - 2);
+        const yCutLocal = Math.sqrt(Math.max(0, potOuterR * potOuterR - notchHalfX * notchHalfX));
+        const pipeCutZ = chamberCenterZ + yCutLocal; // meets front pierced wall just inside outerR width (no concrete in bore!)
+        const aNotch = Math.asin(Math.min(0.99, notchHalfX / potOuterR));
 
-        const sGeo = new THREE.ExtrudeGeometry(surrOuter, { depth: wallH, bevelEnabled: false, curveSegments: 28 });
-        sGeo.scale(mm(1), mm(1), mm(1));
-        sGeo.rotateX(-Math.PI / 2);
-        const surround = new THREE.Mesh(sGeo, mats.concreteExposed);
-        surround.position.set(0, mm(baseH), mm(chamberCenterZ));
-        surround.castShadow = true;
-        surround.receiveShadow = true;
+        // A) Single closed U-shaped contour around rear/sides of Ø490 pot OD (NO hole touching boundary!)
+        const rearSurrShape = new THREE.Shape();
+        rearSurrShape.moveTo(-outerL / 2, -outerW / 2);
+        rearSurrShape.lineTo(outerL / 2, -outerW / 2);
+        rearSurrShape.lineTo(outerL / 2, yCutLocal);
+        rearSurrShape.lineTo(Math.sin(aNotch) * potOuterR, yCutLocal);
+        rearSurrShape.absarc(0, 0, potOuterR, Math.PI / 2 - aNotch, Math.PI / 2 + aNotch, true);
+        rearSurrShape.lineTo(-outerL / 2, yCutLocal);
+        rearSurrShape.closePath();
+
+        const rearGeo = new THREE.ExtrudeGeometry(rearSurrShape, {
+          depth: wallH,
+          bevelEnabled: false,
+          curveSegments: 32,
+        });
+        rearGeo.scale(mm(1), mm(1), mm(1));
+        rearGeo.rotateX(-Math.PI / 2);
+        rearGeo.rotateY(Math.PI); // Now 2D +Y maps to 3D +Z!
+        const rearSurr = new THREE.Mesh(rearGeo, mats.concreteExposed);
+        rearSurr.position.set(0, mm(baseH), mm(chamberCenterZ));
+        rearSurr.castShadow = true;
+        rearSurr.receiveShadow = true;
         tagObject(
-          surround,
-          'Solid Concrete Surround (150 mm min., H 3109B/10B)',
-          `${outerL} × ${outerW} × ${wallH} mm (Ø490 bore)`,
+          rearSurr,
+          'Solid Concrete Surround (H 3109B/10B)',
+          `${outerL} × ${outerW} × ${wallH} mm (solid to Ø490 pot OD)`,
           'Grade 20/20 Concrete'
         );
-        group.add(surround);
+        group.add(rearSurr);
 
-        // True closed-bottom gully former POT (25 mm solid bottom disc + 20 mm annular wall up to frame underside!)
+        // B) Front pierced concrete wall zone (from pipeCutZ to surrFrontZ) with clean Ø178 bore for the outlet pipe!
+        addPiercedWallZ(
+          outerL,
+          baseH,
+          wallTopY,
+          pipeCutZ,
+          surrFrontZ - pipeCutZ,
+          outerR,
+          'Concrete Surround Front Wall (Pierced for Ø150 Outlet)'
+        );
+
+        // True closed-bottom gully former POT (25 mm solid bottom disc + 3 annular bands leaving front Ø150 port OPEN!)
         createCylMm(group, potOuterR, potOuterR, 25, lm.gullyPot, {
           y: mm(baseH + 12.5),
           z: mm(chamberCenterZ),
@@ -1009,25 +1075,71 @@ export const SECTION3_DRAINAGE_MODELS = [
           materialName: 'Vitrified Clay / Precast Conc. / UPVC',
         });
 
-        const potWallH = wallH - 25;
-        const potShape = new THREE.Shape();
-        potShape.absarc(0, 0, potOuterR, 0, Math.PI * 2, false);
-        const potHole = new THREE.Path();
-        potHole.absarc(0, 0, potInnerR, 0, Math.PI * 2, true);
-        potShape.holes.push(potHole);
-        const pGeo = new THREE.ExtrudeGeometry(potShape, { depth: potWallH, bevelEnabled: false, curveSegments: 28 });
-        pGeo.scale(mm(1), mm(1), mm(1));
-        pGeo.rotateX(-Math.PI / 2);
-        const pot = new THREE.Mesh(pGeo, lm.gullyPot);
-        pot.position.set(0, mm(baseH + 25), mm(chamberCenterZ));
-        pot.castShadow = true;
-        tagObject(
-          pot,
-          `${isTrapped ? 'Trapped' : 'Untrapped'} Gully Former Pot (Ø450 ID, closed bottom)`,
-          `Ø450 ID × ${wallH} mm`,
-          'Vitrified Clay / Precast Conc. / UPVC'
-        );
-        group.add(pot);
+        const portBotY = pipeYStart - innerR;
+        const portTopY = pipeYStart + innerR;
+        const addPotRing = (y0, y1, openFront = false) => {
+          const h = y1 - y0;
+          if (h <= 1) return;
+          if (!openFront) {
+            const ps = new THREE.Shape();
+            ps.absarc(0, 0, potOuterR, 0, Math.PI * 2, false);
+            const ph = new THREE.Path();
+            ph.absarc(0, 0, potInnerR, 0, Math.PI * 2, true);
+            ps.holes.push(ph);
+            const pg = new THREE.ExtrudeGeometry(ps, { depth: h, bevelEnabled: false, curveSegments: 28 });
+            pg.scale(mm(1), mm(1), mm(1));
+            pg.rotateX(-Math.PI / 2);
+            const pm = new THREE.Mesh(pg, lm.gullyPot);
+            pm.position.set(0, mm(y0), mm(chamberCenterZ));
+            pm.castShadow = true;
+            tagObject(
+              pm,
+              `${isTrapped ? 'Trapped' : 'Untrapped'} Gully Former Pot (Ø450 ID, closed bottom)`,
+              `Ø450 ID × ${wallH} mm`,
+              'Vitrified Clay / Precast Conc. / UPVC'
+            );
+            group.add(pm);
+          } else {
+            // Annular C-shaped band leaving the front (+Z) Ø150 outlet port completely OPEN!
+            const halfAng = Math.asin(Math.min(0.95, innerR / potInnerR));
+            const aStart = Math.PI / 2 + halfAng; // counter-clockwise from +X (+Y = +Z after rotateX+rotateY)
+            const aEnd = (5 * Math.PI) / 2 - halfAng;
+            const cs = new THREE.Shape();
+            cs.absarc(0, 0, potOuterR, aStart, aEnd, false);
+            cs.lineTo(Math.cos(aEnd) * potInnerR, Math.sin(aEnd) * potInnerR);
+            cs.absarc(0, 0, potInnerR, aEnd, aStart, true);
+            cs.closePath();
+            const cg = new THREE.ExtrudeGeometry(cs, { depth: h, bevelEnabled: false, curveSegments: 28 });
+            cg.scale(mm(1), mm(1), mm(1));
+            cg.rotateX(-Math.PI / 2);
+            cg.rotateY(Math.PI); // Now 2D +Y maps to 3D +Z!
+            const cm = new THREE.Mesh(cg, lm.gullyPot);
+            cm.position.set(0, mm(y0), mm(chamberCenterZ));
+            cm.castShadow = true;
+            tagObject(
+              cm,
+              'Gully Former Pot Wall (Pierced Ø150 Outlet Port)',
+              `Ø450 ID × ${h} mm`,
+              'Vitrified Clay / Precast Conc. / UPVC'
+            );
+            group.add(cm);
+          }
+        };
+
+        addPotRing(baseH + 25, portBotY, false);
+        addPotRing(portBotY, portTopY, true);
+        addPotRing(portTopY, wallTopY, false);
+
+        // Terracotta spigot/socket collar joining pot wall directly to the hollow Ø150 outlet pipe!
+        createHollowPipeMm(group, outerR + 12, innerR, 42, lm.gullyPot, {
+          x: 0,
+          y: mm(pipeYStart - 21 * Math.sin(slopeRad)),
+          z: mm(chamberCenterZ + potOuterR + 4),
+          rx: slopeRad,
+          label: 'Outlet Socket Connection Collar (H 3109B/10B)',
+          dimsMm: `Ø${(outerR + 12) * 2} OD / Ø${innerR * 2} ID × 42 mm`,
+          materialName: 'Vitrified Clay / Precast Conc. / UPVC',
+        });
 
         if (isTrapped) {
           createCylMm(group, potInnerR - 2, potInnerR - 2, 14, lm.waterDark, {
@@ -1036,36 +1148,40 @@ export const SECTION3_DRAINAGE_MODELS = [
             label: 'Water Seal Level (H 3110B)',
             dimsMm: 'Ø446 mm',
           });
-          createCylMm(group, 50, 44, 44, lm.gullyPot, {
+          // Removable stopper plug & 3 mm S.S. chain above water line near rodding eye
+          createCylMm(group, 46, 42, 36, lm.gullyPot, {
             x: 0,
-            y: mm(baseH + 465),
-            z: mm(chamberCenterZ + 175),
+            y: mm(portTopY + 55),
+            z: mm(chamberCenterZ + potInnerR - 24),
             rx: Math.PI / 2 - 0.1,
             label: 'Removable Stopper Plug (H 3110B)',
-            dimsMm: 'Ø100 × 44 mm',
+            dimsMm: 'Ø92 × 36 mm',
           });
-          createCylMm(group, 3, 3, 320, lm.ssChain, {
+          createCylMm(group, 3, 3, 210, lm.ssChain, {
             x: 0,
-            y: mm(baseH + 625),
-            z: mm(chamberCenterZ + 195),
+            y: mm(portTopY + 170),
+            z: mm(chamberCenterZ + potInnerR - 14),
             label: '3 mm S.S. Plug Chain (H 3110B Note 2)',
-            dimsMm: 'Ø3 × 320 mm',
+            dimsMm: 'Ø3 × 210 mm',
           });
         }
       } else {
-        // H 3107A / H 3108A: In-situ rectangular chamber (4 × 150 mm walls)
+        // H 3107A / H 3108A: In-situ rectangular chamber (rear, left, right solid walls + PIERCED front wall!)
         createBoxMm(group, outerL, wallH, wallT, mats.concreteExposed, {
           y: mm(baseH + wallH / 2),
           z: mm(chamberCenterZ - innerW / 2 - wallT / 2),
           label: '150 mm Concrete Gully Wall (Rear)',
           dimsMm: `${outerL} × ${wallT} × ${wallH} mm`,
         });
-        createBoxMm(group, outerL, wallH, wallT, mats.concreteExposed, {
-          y: mm(baseH + wallH / 2),
-          z: mm(chamberCenterZ + innerW / 2 + wallT / 2),
-          label: '150 mm Concrete Gully Wall (Front)',
-          dimsMm: `${outerL} × ${wallT} × ${wallH} mm`,
-        });
+        addPiercedWallZ(
+          outerL,
+          baseH,
+          wallTopY,
+          chamberCenterZ + innerW / 2,
+          wallT,
+          outerR,
+          '150 mm Concrete Gully Wall (Front, Pierced Ø225)'
+        );
         createBoxMm(group, wallT, wallH, innerW, mats.concreteExposed, {
           x: mm(-(innerL / 2 + wallT / 2)),
           y: mm(baseH + wallH / 2),
@@ -1084,15 +1200,14 @@ export const SECTION3_DRAINAGE_MODELS = [
 
       // 5. Rigid pavement ISOLATION JOINT on top surface + chamfered surround apron (H 3108A / Detail 'D' H 1107)
       if (isRigid || isTrapped) {
-        const jL = outerL + 300; // 300 mm extra apron each side (1120 mm total)
-        const jW = innerW + 450; // 300 mm apron front + 150 mm rear
+        const jL = outerL + 300;
+        const jW = innerW + 450;
         const jShape = roundedRectShape(-jL / 2, -jW / 2, jL, jW, 4, 4, 150, 150);
         jShape.holes.push(roundedRectPath(-jL / 2 + 22, -jW / 2 + 22, jL - 44, jW - 44, 2, 2, 136, 136));
         const jGeo = new THREE.ExtrudeGeometry(jShape, { depth: 26, bevelEnabled: false });
         jGeo.scale(mm(1), mm(1), mm(1));
         jGeo.rotateX(-Math.PI / 2);
         const jointRing = new THREE.Mesh(jGeo, lm.jointSealant);
-        // Flush on road surface (roadTopY - 22 .. roadTopY + 4) so it reads unmistakably on rigid pavement!
         jointRing.position.set(0, mm(roadTopY - 22), mm(chamberCenterZ + 65));
         tagObject(
           jointRing,
@@ -1103,18 +1218,14 @@ export const SECTION3_DRAINAGE_MODELS = [
         group.add(jointRing);
       }
 
-      // 6. HOLLOW Outlet Drainage Pipe (Ø225 ID in-situ / Ø150 ID former, 14 mm wall) @ 1:10 fall
-      // ExtrudeGeometry runs along local +Z, so rx = +0.1 tilts it downward +Z at 1:10 fall (no PI/2!)
-      const innerR = isFormer ? 75 : 112.5;
-      const outerR = innerR + 14;
-      const pipeY = baseH + (isFormer ? 460 : 400);
-      createHollowPipeMm(group, outerR, innerR, 620, mats.pvcDuct, {
+      // 6. HOLLOW Outlet Drainage Pipe connected straight into chamber / gully former pot @ 1:10 fall!
+      createHollowPipeMm(group, outerR, innerR, pipeLen, mats.pvcDuct, {
         x: 0,
-        y: mm(pipeY - 31),
-        z: mm(chamberCenterZ + innerW / 2 + wallT + 220),
-        rx: 0.1,
+        y: mm(pipeYMid),
+        z: mm(pipeZMid),
+        rx: slopeRad,
         label: `Hollow Outlet Pipe (Ø${innerR * 2} ID, Min. 1:10 Fall)`,
-        dimsMm: `Ø${outerR * 2} OD / Ø${innerR * 2} ID × 620 mm`,
+        dimsMm: `Ø${outerR * 2} OD / Ø${innerR * 2} ID × ${pipeLen} mm`,
         materialName: 'UPVC / Clay Carrier Pipe',
       });
 
