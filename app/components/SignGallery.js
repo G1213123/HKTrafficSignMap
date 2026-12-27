@@ -114,6 +114,24 @@ export default function SignGallery() {
   const [rmDimensions, setRmDimensions] = useState({});
   const headerRef = useRef(null);
 
+  // Immediately honor ?tab=streetfurniture / ?furniture=<id> without waiting for Firebase Storage fetches
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    const furnitureParam = params.get('furniture');
+    if (tabParam === 'streetfurniture' || furnitureParam) {
+      setViewMode('streetfurniture');
+      if (furnitureParam) {
+        const targetSf = HYD_MODELS.find(m => m.id === furnitureParam);
+        if (targetSf) {
+          setSelectedFurniture(targetSf);
+          document.body.style.overflow = 'hidden';
+        }
+      }
+    }
+  }, []);
+
   useEffect(() => {
     // Make gallery header sticky and offset by navbar height
     const applyHeaderOffset = () => {
