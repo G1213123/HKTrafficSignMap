@@ -1198,21 +1198,43 @@ export const SECTION3_DRAINAGE_MODELS = [
         });
       }
 
-      // 5. Rigid pavement ISOLATION JOINT on top surface + chamfered surround apron (H 3108A / Detail 'D' H 1107)
+      // 5. Rigid pavement ISOLATION JOINT on top surface — pure straight lines + 150×150 45° chamfers (H 3108A / H 3110B / Detail 'D' H 1107)
       if (isRigid || isTrapped) {
-        const jL = outerL + 300;
-        const jW = innerW + 450;
-        const jShape = roundedRectShape(-jL / 2, -jW / 2, jL, jW, 4, 4, 150, 150);
-        jShape.holes.push(roundedRectPath(-jL / 2 + 22, -jW / 2 + 22, jL - 44, jW - 44, 2, 2, 136, 136));
-        const jGeo = new THREE.ExtrudeGeometry(jShape, { depth: 26, bevelEnabled: false });
+        const jL = outerL + 300; // 300 mm from inner face (= 150 mm past outer concrete wall) on both sides
+        const jBackZ = kerbFrontZ; // terminates flush against kerb line
+        const jFrontZ = chamberCenterZ + outerW / 2 + 150;
+        const jD = jFrontZ - jBackZ;
+        const hw = jL / 2;
+        const c = 150; // 150×150 mm straight 45° corner chamfer
+        const t = 22; // 22 mm sealing groove width
+        const k = t * (Math.SQRT2 - 1); // exact perpendicular offset for 45° chamfer lines
+
+        // Single closed U-shaped polygon (100% straight segments, zero curves; 2D +Y maps to 3D +Z after rotateX+rotateY)
+        const jShape = new THREE.Shape();
+        jShape.moveTo(-hw, 0);
+        jShape.lineTo(-hw, jD - c);
+        jShape.lineTo(-hw + c, jD);
+        jShape.lineTo(hw - c, jD);
+        jShape.lineTo(hw, jD - c);
+        jShape.lineTo(hw, 0);
+        jShape.lineTo(hw - t, 0);
+        jShape.lineTo(hw - t, jD - c - k);
+        jShape.lineTo(hw - c - k, jD - t);
+        jShape.lineTo(-hw + c + k, jD - t);
+        jShape.lineTo(-hw + t, jD - c - k);
+        jShape.lineTo(-hw + t, 0);
+        jShape.closePath();
+
+        const jGeo = new THREE.ExtrudeGeometry(jShape, { depth: 24, bevelEnabled: false });
         jGeo.scale(mm(1), mm(1), mm(1));
         jGeo.rotateX(-Math.PI / 2);
+        jGeo.rotateY(Math.PI); // Now 2D +Y -> 3D +Z (road side), y=0 -> kerb line
         const jointRing = new THREE.Mesh(jGeo, lm.jointSealant);
-        jointRing.position.set(0, mm(roadTopY - 22), mm(chamberCenterZ + 65));
+        jointRing.position.set(0, mm(roadTopY - 22), mm(jBackZ));
         tagObject(
           jointRing,
           "Isolation Joint Sealing Groove (Detail 'D', H 1107)",
-          `${jL} × ${jW} mm (150×150 chamfers, 22 mm wide)`,
+          `${jL} × ${jD} mm (straight 150×150 chamfers, 22 mm wide)`,
           'Bituminous Filler & Sealant'
         );
         group.add(jointRing);
