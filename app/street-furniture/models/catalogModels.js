@@ -7,6 +7,7 @@ import { SECTION1_ROAD_MODELS } from './categories/section1Roads.js';
 import { SECTION1_EXTENDED_MODELS } from './categories/section1Extended.js';
 import { SECTION3_DRAINAGE_MODELS } from './categories/section3Drainage.js';
 import { SECTION5_PAVING_MODELS } from './categories/section5Paving.js';
+import { LIGHTING_COLUMN_MODELS } from './categories/lightingColumns.js';
 import { TRAFFIC_SIGN_MODELS } from './categories/trafficSigns.js';
 import { TRAFFIC_LIGHT_MODELS } from './categories/trafficLights.js';
 import { STREETSCAPE_ASSEMBLY_MODELS } from './categories/streetscapeAssembly.js';
@@ -16,6 +17,7 @@ export const HYD_MODELS = [
   ...SECTION1_EXTENDED_MODELS,
   ...SECTION3_DRAINAGE_MODELS,
   ...SECTION5_PAVING_MODELS,
+  ...LIGHTING_COLUMN_MODELS,
   ...RAILING_MODELS,
   ...CONCRETE_BARRIER_MODELS,
   ...BEAM_BARRIER_MODELS,
@@ -31,6 +33,7 @@ export {
   SECTION1_EXTENDED_MODELS,
   SECTION3_DRAINAGE_MODELS,
   SECTION5_PAVING_MODELS,
+  LIGHTING_COLUMN_MODELS,
   RAILING_MODELS,
   CONCRETE_BARRIER_MODELS,
   BEAM_BARRIER_MODELS,

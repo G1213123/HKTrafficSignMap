@@ -9,6 +9,7 @@ export const CATEGORY_ZH = {
   Roads: '道路結構',
   Drainage: '排水設施',
   'Landscaping & Paving': '園景及鋪路',
+  Lighting: '街道照明',
   'Pedestrian & Control Railings': '行人及管制欄杆',
   'Concrete Profile & Median Barriers': '混凝土護欄及中央分隔欄',
   Gates: '閘門',

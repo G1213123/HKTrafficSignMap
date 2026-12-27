@@ -1042,5 +1042,43 @@
       "label": "H 3158A",
       "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_3/pdf/h3158a.pdf"
     }
+  ],
+  "cl0002": [
+    {
+      "label": "CL0001H",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0001h.pdf"
+    },
+    {
+      "label": "CL0002J",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0002j.pdf"
+    },
+    {
+      "label": "CL0003D",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0003d.pdf"
+    },
+    {
+      "label": "CL0008C",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0008c.pdf"
+    },
+    {
+      "label": "CL0009A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0009a.pdf"
+    },
+    {
+      "label": "CL0012",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0012.pdf"
+    },
+    {
+      "label": "CL0014D",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0014d.pdf"
+    },
+    {
+      "label": "CL0016",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0016.pdf"
+    },
+    {
+      "label": "CL0021C",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0021c.pdf"
+    }
   ]
 }
