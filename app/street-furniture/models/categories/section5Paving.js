@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { createBoxMm, createCylMm, mm } from '../geometryHelpers.js';
+import {
+  addCoursedStoneWallMm,
+  addPavingBlockFootwayMm,
+  addSlopingStoneFacingMm,
+  addStoneCopingUnitsMm,
+  createExtrudedZYProfileMm,
+} from '../pavingUnitBuilder.js';
 
 function tagObject(mesh, label, dimsMm, materialName) {
   mesh.userData.label = label;
@@ -874,127 +881,213 @@ export const SECTION5_PAVING_MODELS = [
       if (params.variant === 'vertical') {
         const expH = Number(params.heightMm) || 500;
         const embed = 125;
+        const footH = 150;
+        const fglY = footH + embed; // 275 mm
+        const wallTopY = fglY + expH;
         const wallH = expH + embed;
-        // Footing
-        createBoxMm(group, len, 150, 350, mats.concreteExposed, {
-          y: mm(75),
-          z: mm(0),
+
+        // Grade 30/20 concrete footing (Y: 0..150, Z: -175..+175)
+        createBoxMm(group, len, footH, 350, mats.concreteExposed, {
+          y: mm(footH / 2),
+          z: 0,
           isFooting: true,
           label: 'Grade 30/20 Concrete Footing',
           dimsMm: `${len} × 350 × 150 mm`,
           materialName: 'Grade 30/20 Concrete',
         });
-        // Stone dwarf wall 200 wide
-        createBoxMm(group, len, wallH, 200, lm.stone, {
-          y: mm(150 + wallH / 2),
-          z: mm(0),
+
+        // Real 3D coursed stone masonry dwarf wall (200 mm wide, Z: -100..+100, Y: 150..wallTopY)
+        addCoursedStoneWallMm(group, {
+          lenMm: len,
+          yBotMm: footH,
+          yTopMm: wallTopY,
+          zBackMm: -100,
+          zFrontMm: 100,
+          courseTargetMm: 120,
+          jointMm: 10,
+          bevelFront: true,
+          bevelBack: false,
+          mortarRecessFrontMm: 12,
+          mortarRecessBackMm: 0,
+          name: 'stone_dwarf_wall',
           label: 'Stone Dwarf Wall (H 5103C)',
           dimsMm: `${len} × 200 × ${wallH} mm`,
-          materialName: 'Stone (G.S. Clause 24.192)',
+          materialName: 'Dressed Stone Units (G.S. Clause 24.192)',
         });
-        // Top stone coping (200 wide × 100 thick overhanging slightly? PDF shows 100 top course step)
-        createBoxMm(group, len, 55, 220, lm.stone, {
-          y: mm(150 + wallH + 27.5),
-          z: mm(0),
-          label: 'Stone Wall Coping Course',
-          dimsMm: `${len} × 220 × 55 mm`,
-          materialName: 'Dressed Stone Coping',
+
+        // Real 3D dressed natural granite coping units (235 mm wide × 55 mm thick, cleanly overhanging rock-faced stones)
+        addStoneCopingUnitsMm(group, {
+          lenMm: len,
+          yBotMm: wallTopY,
+          heightMm: 55,
+          zBackMm: -110,
+          zFrontMm: 125,
+          frontChamferMm: 8,
+          topChamferMm: 6,
+          unitTargetMm: 440,
+          name: 'stone_wall_coping',
+          label: 'Natural Granite Coping Units (H 5103C)',
+          materialName: 'Dressed Natural Granite Coping',
         });
-        // Footway paving strip in front (+Z)
-        createBoxMm(group, len, 60, 900, makeScaledPavingMat(mats.blockPaving, len, 900), {
-          y: mm(150 + embed - 30),
-          z: mm(100 + 450),
-          label: 'Adjacent Paving Unit Footway',
+
+        // Front footway (+Z, Z: +100..+1000): Real 3D H 5114C paving blocks + 25 mm bedding + notched sub-base
+        addPavingBlockFootwayMm(group, {
+          xMinMm: -len / 2,
+          xMaxMm: len / 2,
+          zMinMm: 100,
+          zMaxMm: 1000,
+          topYMm: fglY,
+          thicknessMm: 60,
+          borderEdges: ['zMin'],
+          name: 'adjacent_paving_footway',
+          label: 'Adjacent Paving Unit Footway (60 mm, H 5114C)',
           dimsMm: `${len} × 900 × 60 mm`,
-          materialName: 'Precast Concrete Paving Units (H 5114C)',
         });
-        // Soil mix & compacted CDG behind (-Z)
-        const bedDepth = expH;
-        createBoxMm(group, len, 150, 1100, lm.cdg, {
-          y: mm(150 + embed - 75),
-          z: mm(-100 - 550),
-          label: 'Compacted CDG',
-          dimsMm: `${len} × 1100 × 150 mm`,
-          materialName: 'Compacted CDG',
+        createBoxMm(group, len, 25, 900, lm.sandBed, {
+          y: mm(fglY - 60 - 12.5),
+          z: mm(550),
+          label: '25 mm Sand-Cement Bedding (85% / 15%)',
+          dimsMm: `${len} × 900 × 25 mm`,
+          materialName: 'Dry Sand-Cement Mix',
         });
-        createBoxMm(group, len, Math.max(200, bedDepth - 50), 1100, lm.soil, {
-          y: mm(150 + embed + (bedDepth - 50) / 2),
-          z: mm(-100 - 550),
+        // Granular sub-base cleanly notched around front footing toe (Z: +100..+175 rests at Y=150; +175..+1000 rests at Y=0)
+        createExtrudedZYProfileMm(
+          group,
+          [
+            [100, footH],
+            [175, footH],
+            [175, 0],
+            [1000, 0],
+            [1000, fglY - 85],
+            [100, fglY - 85],
+          ],
+          len,
+          lm.subBase,
+          {
+            name: 'footway_sub_base',
+            label: 'Granular Sub-Base beneath Footway',
+            dimsMm: `${len} × 900 × ${fglY - 85} mm`,
+            materialName: 'Granular Sub-Base (Type 1)',
+          }
+        );
+
+        // Back soil & CDG behind wall (-Z, Z: -1200..-100) — cleanly notched around footing heel, ZERO clash, ZERO floating!
+        createExtrudedZYProfileMm(
+          group,
+          [
+            [-1200, 0],
+            [-175, 0],
+            [-175, footH],
+            [-100, footH],
+            [-100, fglY],
+            [-1200, fglY],
+          ],
+          len,
+          lm.cdg,
+          {
+            name: 'back_cdg',
+            label: 'Compacted CDG (Notched around Footing)',
+            dimsMm: `${len} × 1100 × ${fglY} mm`,
+            materialName: 'Compacted CDG',
+          }
+        );
+        const mulchTopY = wallTopY - 30;
+        const mulchBotY = mulchTopY - 50;
+        const soilH = Math.max(120, mulchBotY - fglY);
+        createBoxMm(group, len, soilH, 1100, lm.soil, {
+          y: mm(fglY + soilH / 2),
+          z: mm(-650),
           label: 'Soil Mix',
-          dimsMm: `${len} × 1100 × ${bedDepth - 50} mm`,
+          dimsMm: `${len} × 1100 × ${soilH} mm`,
           materialName: 'Soil Mix',
         });
         createBoxMm(group, len, 50, 1100, lm.mulch, {
-          y: mm(150 + embed + bedDepth - 25),
-          z: mm(-100 - 550),
+          y: mm(mulchBotY + 25),
+          z: mm(-650),
           label: '50 mm Mulch Layer',
           dimsMm: `${len} × 1100 × 50 mm`,
           materialName: '50 mm Organic Mulch',
         });
         return {
           group,
-          summary: `H 5103C Vertical Stone Wall · 200 wide · ${expH} mm exposed`,
-          dimensionsMm: { length: len, width: 2200, height: 150 + wallH + 55 },
+          summary: `H 5103C Vertical Stone Wall · 200 wide · ${expH} mm exposed (Real Stone & Paver Units)`,
+          dimensionsMm: { length: len, width: 2200, height: wallTopY + 55 },
         };
       }
 
-      // Sloping Stone Wall (725 mm horizontal projection)
-      const slopeShape = new THREE.Shape();
-      // Shape in (Z, Y) mapped along X length
-      slopeShape.moveTo(0, 0);
-      slopeShape.lineTo(725, 0);
-      slopeShape.lineTo(725, 180);
-      slopeShape.lineTo(150, 575);
-      slopeShape.lineTo(0, 575);
-      slopeShape.closePath();
-      const baseGeo = new THREE.ExtrudeGeometry(slopeShape, { depth: mm(len), bevelEnabled: false });
-      baseGeo.scale(mm(1), mm(1), 1);
-      baseGeo.rotateY(Math.PI / 2);
-      const baseMesh = new THREE.Mesh(baseGeo, mats.concreteExposed);
-      baseMesh.position.set(mm(-len / 2), 0, mm(0));
-      baseMesh.castShadow = true;
-      baseMesh.receiveShadow = true;
-      tagObject(baseMesh, 'Grade 30/20 Concrete Sloping Backing', `${len} × 725 × 575 mm`, 'Grade 30/20 Concrete');
-      group.add(baseMesh);
+      // Sloping Stone Wall (725 mm horizontal projection, sloped face & K1 kerb facing +Z toward viewer)
+      // Concrete backing extends cleanly under the lowest stone course (Z: 0..725 at Y: 0..180) so nothing floats
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [0, 0],
+          [725, 0],
+          [725, 180],
+          [625, 180],
+          [100, 575],
+          [0, 575],
+        ],
+        len,
+        mats.concreteExposed,
+        {
+          name: 'sloping_concrete_backing',
+          label: 'Grade 30/20 Concrete Sloping Backing',
+          dimsMm: `${len} × 725 × 575 mm`,
+          materialName: 'Grade 30/20 Concrete',
+        }
+      );
 
-      // Sloped 100mm stone facing along the batter
-      const facingShape = new THREE.Shape();
-      facingShape.moveTo(725, 180);
-      facingShape.lineTo(800, 180);
-      facingShape.lineTo(220, 575);
-      facingShape.lineTo(150, 575);
-      facingShape.closePath();
-      const faceGeo = new THREE.ExtrudeGeometry(facingShape, { depth: mm(len), bevelEnabled: false });
-      faceGeo.scale(mm(1), mm(1), 1);
-      faceGeo.rotateY(Math.PI / 2);
-      const faceMesh = new THREE.Mesh(faceGeo, lm.stone);
-      faceMesh.position.set(mm(-len / 2), 0, 0);
-      faceMesh.castShadow = true;
-      faceMesh.receiveShadow = true;
-      tagObject(faceMesh, 'Sloped Stone Facing (100 mm, H 5103C)', `${len} × 100 mm`, 'Stone (G.S. Clause 24.192)');
-      group.add(faceMesh);
+      // Real 3D battered stone facing units (100 mm horizontal thickness, 4 staggered courses)
+      addSlopingStoneFacingMm(group, {
+        lenMm: len,
+        yBotMm: 180,
+        yTopMm: 575,
+        zBackBotMm: 625,
+        zBackTopMm: 100,
+        thicknessZMm: 100,
+        courseCount: 4,
+        jointMm: 10,
+        name: 'sloping_stone_facing',
+        label: 'Sloped Stone Facing Units (100 mm, H 5103C)',
+        materialName: 'Dressed Natural Stone Units (G.S. Clause 24.192)',
+      });
 
-      // H 1118 Kerb along carriageway toe (facing -Z)
-      addK1KerbRow(group, len, -800, 130, lm.kerbConc, '-Z');
+      // Real 3D stone coping crest units along top of sloping wall
+      addStoneCopingUnitsMm(group, {
+        lenMm: len,
+        yBotMm: 575,
+        heightMm: 55,
+        zBackMm: -10,
+        zFrontMm: 205,
+        frontChamferMm: 8,
+        topChamferMm: 6,
+        unitTargetMm: 420,
+        name: 'sloping_stone_coping',
+        label: 'Dressed Stone Coping Units (H 5103C)',
+        materialName: 'Dressed Natural Stone Coping',
+      });
 
-      // Back soil & CDG bed (400mm soil over 175mm CDG)
+      // H 1118A Type K1 Kerb along carriageway toe (Z: +725..+850, facing +Z, bottom cleanly at Y = 0)
+      addK1KerbRow(group, len, 725, 130, lm.kerbConc, '+Z');
+
+      // Back soil & CDG bed behind vertical concrete back face (Z: -1000..0, grounded at Y = 0)
       createBoxMm(group, len, 175, 1000, lm.cdg, {
         y: mm(87.5),
-        z: mm(500),
+        z: mm(-500),
         label: '175 mm Compacted CDG',
         dimsMm: `${len} × 1000 × 175 mm`,
         materialName: 'Compacted CDG',
       });
-      createBoxMm(group, len, 350, 1000, lm.soil, {
-        y: mm(175 + 175),
-        z: mm(500),
-        label: 'Soil Mix (400 mm bed)',
-        dimsMm: `${len} × 1000 × 350 mm`,
+      createBoxMm(group, len, 330, 1000, lm.soil, {
+        y: mm(175 + 165),
+        z: mm(-500),
+        label: 'Soil Mix (330 mm bed)',
+        dimsMm: `${len} × 1000 × 330 mm`,
         materialName: 'Soil Mix',
       });
       createBoxMm(group, len, 50, 1000, lm.mulch, {
-        y: mm(550),
-        z: mm(500),
+        y: mm(505 + 25),
+        z: mm(-500),
         label: '50 mm Mulch',
         dimsMm: `${len} × 1000 × 50 mm`,
         materialName: '50 mm Organic Mulch',
@@ -1002,8 +1095,8 @@ export const SECTION5_PAVING_MODELS = [
 
       return {
         group,
-        summary: `H 5103C Sloping Stone Wall · 725 mm batter · 400 mm soil bed`,
-        dimensionsMm: { length: len, width: 1925, height: 575 },
+        summary: `H 5103C Sloping Stone Wall · 725 mm batter · Real Coursed Stone Units`,
+        dimensionsMm: { length: len, width: 1850, height: 630 },
       };
     },
   },
@@ -1065,80 +1158,119 @@ export const SECTION5_PAVING_MODELS = [
       const expH = Number(params.heightMm) || 500;
       const bury = 200;
       const footH = 300;
+      const fglY = footH + bury; // 500 mm
       const stemH = expH + bury;
+      const wallTopY = footH + stemH;
       const isSlope = params.variant === 'sloping';
       const footW = isSlope ? 1000 : 700;
+      const halfFootW = footW / 2;
+      const tan25 = Math.tan((25 * Math.PI) / 180);
 
-      // Build RC profile in (x = Z, y = Y), extruded along wall length X
-      const shape = new THREE.Shape();
+      // Build RC profile directly in world (Z, Y): +Z = front footway, -Z = back planter soil
+      let wallPts;
+      let stemBackZ;
+      let frontFaceZAt;
+
       if (!isSlope) {
-        shape.moveTo(0, 0);
-        shape.lineTo(footW, 0);
-        shape.lineTo(footW, footH);
-        shape.lineTo(250, footH);
-        shape.lineTo(250, footH + stemH);
-        shape.lineTo(25, footH + stemH);
-        shape.lineTo(0, footH + stemH - 25);
-        shape.closePath();
+        // Vertical RC Wall: footing Z in [-350, +350], stem Z in [+100, +350], heel extends behind to -350
+        stemBackZ = 100;
+        frontFaceZAt = () => 350;
+        wallPts = [
+          [-350, 0],
+          [350, 0],
+          [350, wallTopY - 25],
+          [325, wallTopY],
+          [100, wallTopY],
+          [100, footH],
+          [-350, footH],
+        ];
       } else {
-        const batterDx = Math.round(stemH * Math.tan((25 * Math.PI) / 180));
-        shape.moveTo(0, 0);
-        shape.lineTo(footW, 0);
-        shape.lineTo(footW, footH);
-        shape.lineTo(footW - 50, footH);
-        shape.lineTo(footW - 50, footH + stemH);
-        shape.lineTo(footW - 50 - 225, footH + stemH);
-        shape.lineTo(footW - 50 - 250, footH + stemH - 25);
-        shape.lineTo(Math.max(40, footW - 50 - 250 - batterDx), footH);
-        shape.lineTo(0, footH);
-        shape.closePath();
+        // Sloping RC Wall: footing Z in [-500, +500], back face at Z = -450, 250 mm top [-450..-200], 25° front batter
+        stemBackZ = -450;
+        frontFaceZAt = (y) => -200 + (wallTopY - 25 - y) * tan25;
+        const zToe = Math.min(460, frontFaceZAt(footH));
+        wallPts = [
+          [-500, 0],
+          [500, 0],
+          [500, footH],
+          [zToe, footH],
+          [-200, wallTopY - 25],
+          [-225, wallTopY],
+          [-450, wallTopY],
+          [-450, footH],
+          [-500, footH],
+        ];
       }
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(len), bevelEnabled: false });
-      geo.scale(mm(1), mm(1), 1);
-      geo.rotateY(Math.PI / 2);
-      const wall = new THREE.Mesh(geo, mats.concreteExposed);
-      wall.position.set(mm(-len / 2), 0, mm(footW / 2));
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      tagObject(
-        wall,
-        `RC Dwarf Wall (${isSlope ? 'Sloping 25°' : 'Vertical'}, H 5104B)`,
-        `${len} × ${footW} × ${footH + stemH} mm`,
-        'Grade 30/20 Concrete'
-      );
-      group.add(wall);
+
+      createExtrudedZYProfileMm(group, wallPts, len, mats.concreteExposed, {
+        name: 'rc_dwarf_wall',
+        label: `RC Dwarf Wall (${isSlope ? 'Sloping 25°' : 'Vertical'}, H 5104B)`,
+        dimsMm: `${len} × ${footW} × ${wallTopY} mm`,
+        materialName: 'Grade 30/20 Concrete',
+      });
 
       // T12 @ 200 c/c reinforcement cage (40 mm cover)
       const bars = Math.max(2, Math.floor((len - 120) / 200));
+      const backBarZ = stemBackZ + 46;
+      const frontTopBarZ = isSlope ? -246 : 304;
       for (let i = 0; i <= bars; i++) {
         const x = -len / 2 + 60 + (i / bars) * (len - 120);
-        // Bottom footing bar along Z
-        createBoxMm(group, 12, 12, footW - 100, lm.rebar, {
+        // Bottom & top footing bars along Z
+        for (const fy of [46, footH - 46]) {
+          createBoxMm(group, 12, 12, footW - 100, lm.rebar, {
+            x: mm(x),
+            y: mm(fy),
+            z: 0,
+            label: 'T12 @ 200 c/c Footing Bar',
+            dimsMm: `Ø12 × ${footW - 100} mm`,
+            materialName: 'High-Yield Steel (T12)',
+          });
+        }
+        // Vertical back stem starter bar
+        const vBarLen = wallTopY - 92;
+        createCylMm(group, 6, 6, vBarLen, lm.rebar, {
           x: mm(x),
-          y: mm(46),
-          z: mm(0),
-          label: 'T12 @ 200 c/c Footing Bar',
-          dimsMm: `Ø12 × ${footW - 100} mm`,
-          materialName: 'High-Yield Steel (T12)',
-        });
-        // Vertical stem bars (back & front)
-        const backZ = isSlope ? -footW / 2 + 95 : footW / 2 - 205;
-        createCylMm(group, 6, 6, stemH + footH - 120, lm.rebar, {
-          x: mm(x),
-          y: mm(40 + (stemH + footH - 120) / 2),
-          z: mm(backZ),
+          y: mm(46 + vBarLen / 2),
+          z: mm(backBarZ),
           label: 'T12 @ 200 c/c Vertical Starter Bar',
-          dimsMm: `Ø12 × ${stemH + footH - 120} mm`,
+          dimsMm: `Ø12 × ${vBarLen} mm`,
           materialName: 'High-Yield Steel (T12)',
         });
+        // Front stem bar (vertical or sloped 25° parallel to batter)
+        if (!isSlope) {
+          createCylMm(group, 6, 6, vBarLen, lm.rebar, {
+            x: mm(x),
+            y: mm(46 + vBarLen / 2),
+            z: mm(frontTopBarZ),
+            label: 'T12 @ 200 c/c Front Vertical Bar',
+            dimsMm: `Ø12 × ${vBarLen} mm`,
+            materialName: 'High-Yield Steel (T12)',
+          });
+        } else {
+          const yBot = footH - 20;
+          const yTop = wallTopY - 60;
+          const zBot = frontFaceZAt(yBot) - 48;
+          const zTop = frontFaceZAt(yTop) - 48;
+          const dY = yTop - yBot;
+          const dZ = zTop - zBot;
+          const sLen = Math.hypot(dY, dZ);
+          createCylMm(group, 6, 6, sLen, lm.rebar, {
+            x: mm(x),
+            y: mm((yBot + yTop) / 2),
+            z: mm((zBot + zTop) / 2),
+            rx: Math.atan2(dZ, dY),
+            label: 'T12 @ 200 c/c Sloped Front Bar',
+            dimsMm: `Ø12 × ${Math.round(sLen)} mm`,
+            materialName: 'High-Yield Steel (T12)',
+          });
+        }
       }
       // Horizontal distribution bars
-      for (const hy of [40, 260, footH + stemH * 0.4, footH + stemH - 70]) {
-        const zBar = isSlope ? -footW / 2 + 95 : footW / 2 - 205;
+      for (const hy of [58, footH - 58, footH + stemH * 0.42, wallTopY - 70]) {
         createCylMm(group, 6, 6, len - 100, lm.rebar, {
           x: 0,
           y: mm(hy),
-          z: mm(zBar),
+          z: mm(backBarZ + 12),
           rz: Math.PI / 2,
           label: 'T12 @ 200 c/c Distribution Bar',
           dimsMm: `Ø12 × ${len - 100} mm`,
@@ -1146,33 +1278,127 @@ export const SECTION5_PAVING_MODELS = [
         });
       }
 
-      // Adjacent paving unit strip & planter soil
-      createBoxMm(group, len, 60, 750, makeScaledPavingMat(mats.blockPaving, len, 750), {
-        y: mm(footH + bury - 30),
-        z: mm(footW / 2 + 375),
-        label: 'Adjacent Paving Unit Footway',
-        dimsMm: `${len} × 750 × 60 mm`,
-        materialName: 'Precast Concrete Paving Units (H 5114C)',
+      // Front footway (+Z): Real 3D H 5114C paving blocks + 25 mm bedding + grounded sub-base (ZERO flying/clashing)
+      const fwEndZ = halfFootW + 750;
+      const zFgl = frontFaceZAt(fglY);
+      const zBedTop = frontFaceZAt(fglY - 60);
+      const zSubTop = frontFaceZAt(fglY - 85);
+      const zStemBase = frontFaceZAt(footH);
+
+      addPavingBlockFootwayMm(group, {
+        xMinMm: -len / 2,
+        xMaxMm: len / 2,
+        zMinMm: zBedTop,
+        zMaxMm: fwEndZ,
+        topYMm: fglY,
+        thicknessMm: 60,
+        borderEdges: ['zMin'],
+        name: 'adjacent_paving_footway',
+        label: 'Adjacent Paving Unit Footway (60 mm, H 5114C)',
+        dimsMm: `${len} × ${Math.round(fwEndZ - zBedTop)} × 60 mm`,
       });
-      createBoxMm(group, len, expH - 50, 900, lm.soil, {
-        y: mm(footH + bury + (expH - 50) / 2),
-        z: mm(-footW / 2 - 450),
-        label: 'Soil Mix',
-        dimsMm: `${len} × 900 × ${expH - 50} mm`,
+      if (isSlope && zBedTop - zFgl > 2) {
+        // Neat mortar infill fillet closing the 25° wedge against the battered stem face (ZERO overlap with concrete)
+        createExtrudedZYProfileMm(
+          group,
+          [
+            [zFgl, fglY],
+            [zBedTop, fglY],
+            [zBedTop, fglY - 60],
+          ],
+          len,
+          mats.mortarBed,
+          {
+            name: 'paving_edge_mortar_fillet',
+            label: '1:3 Cement Mortar Edge Infill',
+            dimsMm: `${len} × ${Math.round(zBedTop - zFgl)} × 60 mm`,
+            materialName: '1:3 Cement Mortar',
+          }
+        );
+      }
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [zSubTop, fglY - 85],
+          [fwEndZ, fglY - 85],
+          [fwEndZ, fglY - 60],
+          [zBedTop, fglY - 60],
+        ],
+        len,
+        lm.sandBed,
+        {
+          name: 'front_sand_bedding',
+          label: '25 mm Sand-Cement Bedding (85% / 15%)',
+          dimsMm: `${len} × ${Math.round(fwEndZ - zSubTop)} × 25 mm`,
+          materialName: 'Dry Sand-Cement Mix',
+        }
+      );
+      const subBasePts = isSlope
+        ? [
+            [zStemBase, footH],
+            [halfFootW, footH],
+            [halfFootW, 0],
+            [fwEndZ, 0],
+            [fwEndZ, fglY - 85],
+            [zSubTop, fglY - 85],
+          ]
+        : [
+            [halfFootW, 0],
+            [fwEndZ, 0],
+            [fwEndZ, fglY - 85],
+            [halfFootW, fglY - 85],
+          ];
+      createExtrudedZYProfileMm(group, subBasePts, len, lm.subBase, {
+        name: 'front_sub_base',
+        label: 'Granular Sub-Base & Formation Fill',
+        dimsMm: `${len} × ${Math.round(fwEndZ - zStemBase)} × ${fglY - 85} mm`,
+        materialName: 'Granular Sub-Base (Type 1)',
+      });
+
+      // Back planter soil & CDG (-Z, flush against stemBackZ, notched cleanly around footing heel, grounded to Y = 0!)
+      const backSoilEndZ = -halfFootW - 850;
+      const backSoilW = stemBackZ - backSoilEndZ;
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [backSoilEndZ, 0],
+          [-halfFootW, 0],
+          [-halfFootW, footH],
+          [stemBackZ, footH],
+          [stemBackZ, fglY],
+          [backSoilEndZ, fglY],
+        ],
+        len,
+        lm.cdg,
+        {
+          name: 'back_cdg',
+          label: 'Compacted CDG Backfill (Notched over Footing Heel)',
+          dimsMm: `${len} × ${backSoilW} × ${fglY} mm`,
+          materialName: 'Compacted CDG',
+        }
+      );
+      const mulchTopY = wallTopY - 25;
+      const mulchBotY = mulchTopY - 50;
+      const soilH = Math.max(120, mulchBotY - fglY);
+      createBoxMm(group, len, soilH, backSoilW, lm.soil, {
+        y: mm(fglY + soilH / 2),
+        z: mm((backSoilEndZ + stemBackZ) / 2),
+        label: 'Planter Soil Mix',
+        dimsMm: `${len} × ${backSoilW} × ${soilH} mm`,
         materialName: 'Soil Mix',
       });
-      createBoxMm(group, len, 50, 900, lm.mulch, {
-        y: mm(footH + bury + expH - 25),
-        z: mm(-footW / 2 - 450),
-        label: '50 mm Mulch',
-        dimsMm: `${len} × 900 × 50 mm`,
+      createBoxMm(group, len, 50, backSoilW, lm.mulch, {
+        y: mm(mulchBotY + 25),
+        z: mm((backSoilEndZ + stemBackZ) / 2),
+        label: '50 mm Mulch Layer',
+        dimsMm: `${len} × ${backSoilW} × 50 mm`,
         materialName: '50 mm Organic Mulch',
       });
 
       return {
         group,
         summary: `H 5104B ${isSlope ? 'Sloping 25°' : 'Vertical'} RC Wall · T12@200 c/c · ${footW}×300 footing`,
-        dimensionsMm: { length: len, width: footW + 1650, height: footH + stemH },
+        dimensionsMm: { length: len, width: fwEndZ - backSoilEndZ, height: wallTopY },
       };
     },
   },
@@ -1229,59 +1455,73 @@ export const SECTION5_PAVING_MODELS = [
       const subH = v === 'h5126c' ? 0 : v === 'h5125d' ? 225 : 150;
       const bedH = 25;
       const paverH = 60;
-      const topY = subH + baseH + bedH + paverH;
+      const structH = subH + baseH + bedH + paverH;
+      // Ensure datum leaves clean clearance for K1 kerb (255 mm tall, 130 mm below road) + 100 mm foundation above Y = 0
+      const datumLift = Math.max(0, 355 - structH);
+      const subBotY = datumLift;
+      const subTopY = subBotY + subH;
+      const baseTopY = subTopY + baseH;
+      const bedTopY = baseTopY + bedH;
+      const topY = bedTopY + paverH;
+      const roadTopY = topY - 125;
+      const kerbBotY = roadTopY - 130;
 
-      // Footway paving units (H 5114C herringbone, 1:1 true block scale)
-      createBoxMm(group, len, paverH, fwW, makeScaledPavingMat(mats.blockPaving, len, fwW), {
-        y: mm(topY - paverH / 2),
-        z: mm(-fwW / 2),
+      // Real 3D Concrete Paving Units (H 5114C 200×100×60 mm, 90° herringbone + kerb-edge stretcher row)
+      addPavingBlockFootwayMm(group, {
+        xMinMm: -len / 2,
+        xMaxMm: len / 2,
+        zMinMm: -fwW,
+        zMaxMm: 0,
+        topYMm: topY,
+        thicknessMm: paverH,
+        borderEdges: ['zMax'],
+        name: 'footway_paving_blocks',
         label: '60 mm Concrete Paving Units (H 5114C)',
         dimsMm: `${len} × ${fwW} × 60 mm`,
-        materialName: 'Precast Concrete Paving Units (90° Herringbone)',
       });
-      // Sand-cement bedding (20–30 mm -> 25 mm)
+      // Sand-cement bedding (25 mm)
       createBoxMm(group, len, bedH, fwW, lm.sandBed, {
-        y: mm(topY - paverH - bedH / 2),
+        y: mm(baseTopY + bedH / 2),
         z: mm(-fwW / 2),
         label: '25 mm Sand-Cement Bedding (85% / 15%)',
         dimsMm: `${len} × ${fwW} × 25 mm`,
         materialName: 'Dry Sand-Cement Mix',
       });
 
-      // Shorten base behind kerb backing (150 mm) so zero z-fighting occurs at the cutaway face
+      // Shorten footway base & sub-base cleanly behind 150 mm concrete kerb backing so ZERO clash occurs
       const clearBaseW = fwW - 150;
       const clearBaseZ = -150 - clearBaseW / 2;
       if (v === 'h5125d') {
         createBoxMm(group, len, baseH, clearBaseW, lm.bitBase, {
-          y: mm(subH + baseH / 2),
+          y: mm(subTopY + baseH / 2),
           z: mm(clearBaseZ),
           label: '100 mm Bituminous Road Base (H 5125D)',
           dimsMm: `${len} × ${clearBaseW} × 100 mm`,
           materialName: 'Bituminous Road Base',
         });
-        createBoxMm(group, len, subH, fwW + 125, lm.subBase, {
-          y: mm(subH / 2),
-          z: mm((-fwW + 125) / 2),
+        createBoxMm(group, len, subH, clearBaseW, lm.subBase, {
+          y: mm(subBotY + subH / 2),
+          z: mm(clearBaseZ),
           label: '225 mm Granular Sub-Base (H 5125D)',
-          dimsMm: `${len} × ${fwW + 125} × 225 mm`,
+          dimsMm: `${len} × ${clearBaseW} × 225 mm`,
           materialName: 'Granular Sub-Base (Type 1)',
         });
       } else if (v === 'h5126c') {
         createBoxMm(group, len, baseH, clearBaseW, mats.concreteExposed, {
-          y: mm(baseH / 2),
+          y: mm(subTopY + baseH / 2),
           z: mm(clearBaseZ),
           label: '75 mm Grade 20/20 Concrete Slab (H 5126C)',
           dimsMm: `${len} × ${clearBaseW} × 75 mm`,
           materialName: 'Grade 20/20 Unreinforced Concrete',
         });
       } else {
-        // H 5136A: Geogrid layer cleanly visible directly beneath bedding
+        // H 5136A: Geogrid layer cleanly visible directly beneath sand-cement bedding
         const grid = new THREE.Mesh(
           new THREE.PlaneGeometry(mm(len + 60), mm(fwW + 40)),
           lm.geogrid
         );
         grid.rotation.x = -Math.PI / 2;
-        grid.position.set(0, mm(subH + 2), mm(-fwW / 2));
+        grid.position.set(0, mm(subTopY + 1.5), mm(-fwW / 2));
         tagObject(
           grid,
           'Geogrid (≥50 kN/m, 25.4×25.4 mm max)',
@@ -1289,28 +1529,49 @@ export const SECTION5_PAVING_MODELS = [
           'Polymer Geogrid (H 5136A)'
         );
         group.add(grid);
-        createBoxMm(group, len, subH, fwW + 125, lm.subBase, {
-          y: mm(subH / 2),
-          z: mm((-fwW + 125) / 2),
+        createBoxMm(group, len, subH, clearBaseW, lm.subBase, {
+          y: mm(subBotY + subH / 2),
+          z: mm(clearBaseZ),
           label: '150 mm Granular Sub-Base (H 5136A)',
-          dimsMm: `${len} × ${fwW + 125} × 150 mm`,
+          dimsMm: `${len} × ${clearBaseW} × 150 mm`,
           materialName: 'Granular Sub-Base (Type 1)',
         });
       }
 
-      // K1 kerb at z = 0..125 with concrete backing (cleanly non-overlapping with base/sub-base)
-      const roadTopY = topY - 125;
-      const backingH = Math.max(100, topY - paverH - bedH - subH);
-      addK1KerbRow(group, len, 0, roadTopY, lm.kerbConc, '+Z');
-      createBoxMm(group, len, backingH, 150, mats.mortarBed, {
-        y: mm(subH + backingH / 2),
-        z: mm(-75),
-        label: 'Grade 20/20 Concrete Kerb Backing',
-        dimsMm: `${len} × 150 × ${backingH} mm`,
-        materialName: 'Grade 20/20 Concrete',
-      });
+      // Compacted subgrade beneath footway layers down to Y = 0 (when datumLift > 0)
+      if (subBotY > 0) {
+        createBoxMm(group, len, subBotY, clearBaseW, lm.cdg, {
+          y: mm(subBotY / 2),
+          z: mm(clearBaseZ),
+          label: 'Compacted Subgrade / Formation',
+          dimsMm: `${len} × ${clearBaseW} × ${subBotY} mm`,
+          materialName: 'Compacted Formation',
+        });
+      }
 
-      // Short carriageway apron on front (+Z)
+      // K1 kerb (Z: 0..125, Y: kerbBotY..topY) + monolithic Grade 20/20 concrete foundation & backing (ZERO overlap)
+      addK1KerbRow(group, len, 0, roadTopY, lm.kerbConc, '+Z');
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [-150, 0],
+          [125, 0],
+          [125, kerbBotY],
+          [0, kerbBotY],
+          [0, baseTopY],
+          [-150, baseTopY],
+        ],
+        len,
+        mats.mortarBed,
+        {
+          name: 'kerb_foundation_backing',
+          label: 'Grade 20/20 Concrete Kerb Foundation & Backing',
+          dimsMm: `${len} × 275 × ${baseTopY} mm`,
+          materialName: 'Grade 20/20 Concrete',
+        }
+      );
+
+      // Carriageway apron on front (+Z, Z: 125..125+cwW, grounded to Y = 0)
       createBoxMm(group, len, 40, cwW, mats.asphalt, {
         y: mm(roadTopY - 20),
         z: mm(125 + cwW / 2),
@@ -1318,11 +1579,11 @@ export const SECTION5_PAVING_MODELS = [
         dimsMm: `${len} × ${cwW} × 40 mm`,
         materialName: 'Bituminous Wearing Course',
       });
-      createBoxMm(group, len, Math.max(100, roadTopY - 40), cwW, lm.subBase, {
-        y: mm(Math.max(50, (roadTopY - 40) / 2)),
+      createBoxMm(group, len, roadTopY - 40, cwW, lm.subBase, {
+        y: mm((roadTopY - 40) / 2),
         z: mm(125 + cwW / 2),
-        label: 'Carriageway Sub-Base',
-        dimsMm: `${len} × ${cwW} × ${Math.max(100, roadTopY - 40)} mm`,
+        label: 'Carriageway Road-Base & Sub-Base',
+        dimsMm: `${len} × ${cwW} × ${roadTopY - 40} mm`,
         materialName: 'Granular Sub-Base',
       });
 
@@ -1388,9 +1649,11 @@ export const SECTION5_PAVING_MODELS = [
       const len = Number(params.lengthMm) || 2400;
       const blindH = 75;
       const baseH = 200;
-      const stemTopY = blindH + baseH + wallH;
+      const fglY = blindH + baseH; // 275 mm
+      const stemTopY = fglY + wallH;
+      const cot50 = 1 / Math.tan((50 * Math.PI) / 180);
 
-      // 75 mm Grade 7/20 blinding
+      // 75 mm Grade 7/20 blinding (Y: 0..75, Z: -380..+380)
       createBoxMm(group, len, blindH, 760, mats.mortarBed, {
         y: mm(blindH / 2),
         isFooting: true,
@@ -1398,7 +1661,7 @@ export const SECTION5_PAVING_MODELS = [
         dimsMm: `${len} × 760 × 75 mm`,
         materialName: 'Grade 7/20 Blinding Concrete',
       });
-      // L-shaped RC retaining base + stem (700 base × 200 thick, stem 150 top widening to back)
+      // RC base slab (Y: 75..275, Z: -350..+350) & stem (Y: 275..stemTopY, Z: +30..+190)
       createBoxMm(group, len, baseH, 700, mats.concreteExposed, {
         y: mm(blindH + baseH / 2),
         isFooting: true,
@@ -1407,27 +1670,45 @@ export const SECTION5_PAVING_MODELS = [
         materialName: 'Grade 30/20 Concrete',
       });
       createBoxMm(group, len, wallH, 160, mats.concreteExposed, {
-        y: mm(blindH + baseH + wallH / 2),
+        y: mm(fglY + wallH / 2),
         z: mm(110),
         label: 'RC Planter Stem (H 5142)',
         dimsMm: `${len} × 160 × ${wallH} mm`,
         materialName: 'Grade 30/20 Concrete',
       });
 
-      // 100 mm Stone facing on front (+Z) + chamfered coping
-      createBoxMm(group, len, wallH - 30, 100, lm.stone, {
-        y: mm(blindH + baseH + (wallH - 30) / 2),
-        z: mm(190 + 50),
-        label: '100 mm Stone Facing (1:3 Mortar)',
-        dimsMm: `${len} × 100 × ${wallH - 30} mm`,
-        materialName: 'Stone Facing (G.S. Clause 24.192)',
+      // Real 3D 100 mm Stone Facing units on front (+Z, Z: +190..+295, sitting cleanly on base slab at Y = 275)
+      addCoursedStoneWallMm(group, {
+        lenMm: len,
+        yBotMm: fglY,
+        yTopMm: stemTopY,
+        zBackMm: 190,
+        zFrontMm: 295,
+        courseTargetMm: 125,
+        jointMm: 10,
+        bevelFront: true,
+        bevelBack: false,
+        mortarRecessFrontMm: 14,
+        mortarRecessBackMm: 0,
+        name: 'toe_wall_stone_facing',
+        label: '100 mm Stone Facing Units (1:3 Mortar, H 5142)',
+        dimsMm: `${len} × 105 × ${wallH} mm`,
+        materialName: 'Dressed Stone Facing (G.S. Clause 24.192)',
       });
-      createBoxMm(group, len, 60, 290, lm.stone, {
-        y: mm(stemTopY + 30),
-        z: mm(160),
-        label: 'Stone Coping (25×25 chamfer)',
-        dimsMm: `${len} × 290 × 60 mm`,
-        materialName: 'Dressed Stone Coping',
+
+      // Real 3D Natural Granite Coping units with 25×25 mm front chamfer
+      addStoneCopingUnitsMm(group, {
+        lenMm: len,
+        yBotMm: stemTopY,
+        heightMm: 60,
+        zBackMm: 15,
+        zFrontMm: 320,
+        frontChamferMm: 25,
+        topChamferMm: 6,
+        unitTargetMm: 460,
+        name: 'toe_wall_coping',
+        label: 'Natural Granite Coping Units (25×25 chamfer, H 5142)',
+        materialName: 'Dressed Natural Granite Coping',
       });
 
       // C283 Mesh reinforcement inside stem (visible with Concrete slider)
@@ -1444,75 +1725,196 @@ export const SECTION5_PAVING_MODELS = [
         });
       }
 
-      // Ø50 weepholes @ 1200 c/c (1:15 fall)
+      // Ø50 weepholes @ 1200 c/c (1:15 fall) spanning cleanly through stem + rock-faced granite
       const holeCount = Math.max(1, Math.floor(len / 1200));
       for (let i = 0; i < holeCount; i++) {
         const x = (i - (holeCount - 1) / 2) * 1200;
-        createCylMm(group, 25, 25, 290, mats.pvcDuct, {
+        createCylMm(group, 25, 25, 295, mats.pvcDuct, {
           x: mm(x),
-          y: mm(blindH + baseH + 90),
-          z: mm(170),
+          y: mm(fglY + 90),
+          z: mm(176),
           rx: Math.PI / 2 - 0.066,
           label: 'Ø50 Weephole @ 1200 c/c (1:15 fall)',
-          dimsMm: 'Ø50 × 290 mm',
+          dimsMm: 'Ø50 × 295 mm',
           materialName: 'UPVC Weephole Pipe',
         });
       }
 
-      // Back drainage filter (300 mm granular 20–25) & soil mix (min 600 mm)
-      createBoxMm(group, len, 320, 300, lm.granularFilter, {
-        y: mm(blindH + baseH + 160),
-        z: mm(-120),
-        label: '300 mm Granular Filter (20–25 mm)',
-        dimsMm: `${len} × 300 × 320 mm`,
-        materialName: 'Granular Filter in Geotextile',
-      });
-      createBoxMm(group, len, wallH - 320, 620, lm.soil, {
-        y: mm(blindH + baseH + 320 + (wallH - 320) / 2),
-        z: mm(-280),
-        label: 'Planter Soil Mix (≥600 mm wide)',
-        dimsMm: `${len} × 620 × ${wallH - 320} mm`,
-        materialName: 'Soil Mix',
-      });
-      // Shotcreted slope rising at 50° behind planter from footing level
-      const slopeShape = new THREE.Shape();
-      slopeShape.moveTo(0, 0);
-      slopeShape.lineTo(140, 0);
-      slopeShape.lineTo(1250, 1490);
-      slopeShape.lineTo(1110, 1490);
-      slopeShape.closePath();
-      const sGeo = new THREE.ExtrudeGeometry(slopeShape, { depth: mm(len), bevelEnabled: false });
-      sGeo.scale(mm(1), mm(1), 1);
-      sGeo.rotateY(Math.PI / 2);
-      const slope = new THREE.Mesh(sGeo, lm.shotcrete);
-      slope.position.set(mm(-len / 2), mm(blindH + baseH), mm(-240));
-      slope.castShadow = true;
-      slope.receiveShadow = true;
-      tagObject(slope, 'Existing Shotcreted Slope (≤50°)', `${len} mm long`, 'Shotcrete');
-      group.add(slope);
+      // Exact 50° shotcreted slope front face: starts at Z = -270 at Y = 275 (300 mm filter from stem back Z = +30)
+      const zSlopeFront = (y) => -270 - (y - fglY) * cot50;
+      const filterTopY = fglY + 320;
+      const mulchTopY = stemTopY - 30;
+      const mulchBotY = mulchTopY - 50;
+      const slopeTopY = stemTopY + 520;
+      const shotThkZ = 140;
+      const slopeBackEndZ = zSlopeFront(slopeTopY) - shotThkZ;
 
-      // Front paving + optional covered U-channel
+      // Trapezoidal 300 mm granular filter — hugs stem (+30) & 50° slope cleanly, ZERO clash/flying
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [zSlopeFront(fglY), fglY],
+          [30, fglY],
+          [30, filterTopY],
+          [zSlopeFront(filterTopY), filterTopY],
+        ],
+        len,
+        lm.granularFilter,
+        {
+          name: 'granular_filter',
+          label: '300 mm Granular Filter (20–25 mm in Geotextile)',
+          dimsMm: `${len} × 300+ × 320 mm`,
+          materialName: 'Granular Filter in Geotextile',
+        }
+      );
+
+      // Trapezoidal planter soil mix — sits cleanly on filter & hugs 50° slope, ZERO clash/flying
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [zSlopeFront(filterTopY), filterTopY],
+          [30, filterTopY],
+          [30, mulchBotY],
+          [zSlopeFront(mulchBotY), mulchBotY],
+        ],
+        len,
+        lm.soil,
+        {
+          name: 'planter_soil_mix',
+          label: 'Planter Soil Mix (≥600 mm wide)',
+          dimsMm: `${len} × ${Math.round(30 - zSlopeFront(mulchBotY))} × ${mulchBotY - filterTopY} mm`,
+          materialName: 'Soil Mix',
+        }
+      );
+
+      // Trapezoidal 50 mm bark mulch layer cleanly beneath coping top
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [zSlopeFront(mulchBotY), mulchBotY],
+          [30, mulchBotY],
+          [30, mulchTopY],
+          [zSlopeFront(mulchTopY), mulchTopY],
+        ],
+        len,
+        lm.mulch,
+        {
+          name: 'planter_mulch',
+          label: '50 mm Organic Bark Mulch',
+          dimsMm: `${len} × ${Math.round(30 - zSlopeFront(mulchTopY))} × 50 mm`,
+          materialName: '50 mm Organic Mulch',
+        }
+      );
+
+      // 50° Existing Shotcreted Slope slab (140 mm horizontal thickness) resting cleanly on base heel & slope earth
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [zSlopeFront(fglY) - shotThkZ, fglY],
+          [zSlopeFront(fglY), fglY],
+          [zSlopeFront(slopeTopY), slopeTopY],
+          [slopeBackEndZ, slopeTopY],
+        ],
+        len,
+        lm.shotcrete,
+        {
+          name: 'shotcreted_slope',
+          label: 'Existing Shotcreted Slope (≤50°)',
+          dimsMm: `${len} × 140 mm shotcrete`,
+          materialName: 'Shotcrete',
+        }
+      );
+
+      // Existing compacted slope earth supporting shotcrete down to Y = 0 (notched cleanly behind base slab & blinding)
+      createExtrudedZYProfileMm(
+        group,
+        [
+          [slopeBackEndZ, 0],
+          [-380, 0],
+          [-380, blindH],
+          [-350, blindH],
+          [-350, fglY],
+          [zSlopeFront(fglY) - shotThkZ, fglY],
+          [slopeBackEndZ, slopeTopY],
+        ],
+        len,
+        lm.cdg,
+        {
+          name: 'existing_slope_earth',
+          label: 'Existing Slope Soil / CDG Backing',
+          dimsMm: `${len} mm long`,
+          materialName: 'Compacted CDG Slope Subgrade',
+        }
+      );
+
+      // Front covered U-channel (grounded on blinding, ZERO clash with base slab) & real 3D paving block footway
+      let fwStartZ = 350;
       if (params.showChannel) {
-        createBoxMm(group, len, 180, 260, mats.concreteExposed, {
-          y: mm(blindH + 90),
-          z: mm(440),
+        // U-channel sits flush against base slab front (Z: +350..+610), top flush with FGL (Y: 75..275)
+        createBoxMm(group, len, baseH, 260, mats.concreteExposed, {
+          y: mm(blindH + baseH / 2),
+          z: mm(480),
           label: 'Covered U-Channel (where specified)',
-          dimsMm: `${len} × 260 × 180 mm`,
+          dimsMm: `${len} × 260 × ${baseH} mm`,
           materialName: 'Precast Concrete U-Channel',
         });
+        createBoxMm(group, len, blindH, 230, mats.mortarBed, {
+          y: mm(blindH / 2),
+          z: mm(495),
+          isFooting: true,
+          label: '75 mm Channel Concrete Bedding',
+          dimsMm: `${len} × 230 × 75 mm`,
+          materialName: 'Grade 7/20 Blinding Concrete',
+        });
+        fwStartZ = 610;
       }
-      createBoxMm(group, len, 60, 700, makeScaledPavingMat(mats.blockPaving, len, 700), {
-        y: mm(blindH + baseH - 30),
-        z: mm(params.showChannel ? 920 : 640),
-        label: 'Paving Unit Footway',
+
+      const fwEndZ = fwStartZ + 700;
+      addPavingBlockFootwayMm(group, {
+        xMinMm: -len / 2,
+        xMaxMm: len / 2,
+        zMinMm: fwStartZ,
+        zMaxMm: fwEndZ,
+        topYMm: fglY,
+        thicknessMm: 60,
+        borderEdges: ['zMin'],
+        name: 'front_paving_footway',
+        label: 'Paving Unit Footway (60 mm, H 5114C)',
         dimsMm: `${len} × 700 × 60 mm`,
-        materialName: 'Precast Concrete Paving Units (H 5114C)',
+      });
+      createBoxMm(group, len, 25, 700, lm.sandBed, {
+        y: mm(fglY - 60 - 12.5),
+        z: mm((fwStartZ + fwEndZ) / 2),
+        label: '25 mm Sand-Cement Bedding',
+        dimsMm: `${len} × 700 × 25 mm`,
+        materialName: 'Dry Sand-Cement Mix',
+      });
+      const frontSubPts = params.showChannel
+        ? [
+            [fwStartZ, 0],
+            [fwEndZ, 0],
+            [fwEndZ, fglY - 85],
+            [fwStartZ, fglY - 85],
+          ]
+        : [
+            [350, blindH],
+            [380, blindH],
+            [380, 0],
+            [fwEndZ, 0],
+            [fwEndZ, fglY - 85],
+            [350, fglY - 85],
+          ];
+      createExtrudedZYProfileMm(group, frontSubPts, len, lm.subBase, {
+        name: 'front_footway_sub_base',
+        label: 'Granular Sub-Base beneath Footway',
+        dimsMm: `${len} × 700 × ${fglY - 85} mm`,
+        materialName: 'Granular Sub-Base (Type 1)',
       });
 
       return {
         group,
-        summary: `H 5142 Toe Wall Planter · ${wallH} mm high · Ø50 weepholes · C283 mesh`,
-        dimensionsMm: { length: len, width: 2600, height: stemTopY + 640 },
+        summary: `H 5142 Toe Wall Planter · ${wallH} mm high · Real Stone & Paver Units`,
+        dimensionsMm: { length: len, width: Math.round(fwEndZ - slopeBackEndZ), height: slopeTopY },
       };
     },
   },
@@ -1567,62 +1969,124 @@ export const SECTION5_PAVING_MODELS = [
       const kerbZ = pitW / 2 + frontMargin; // +1330 mm (front kerb at +Z)
       const fglY = 300; // ground level top above footing depth
 
-      // Surrounding paving-unit footpath (4 strips leaving exact 3000×2000 opening, true 1:1 block scale)
+      // Surrounding real 3D paving-unit footpath (4 strips leaving exact 3000×2000 opening + 200×100 border around pit)
       const paveH = 60;
-      createBoxMm(group, apronL, paveH, backMargin, makeScaledPavingMat(mats.blockPaving, apronL, backMargin), {
-        y: mm(fglY - paveH / 2),
-        z: mm(-pitW / 2 - backMargin / 2),
-        label: 'Paving Unit Footway (H 5114C)',
-        dimsMm: `${apronL} × ${backMargin} × 60 mm`,
-        materialName: 'Precast Concrete Paving Units',
+      const bedH = 25;
+      const angLeg = 8;
+      const halfApronL = apronL / 2;
+      const halfPitL = pitL / 2;
+      const halfPitW = pitW / 2;
+
+      addPavingBlockFootwayMm(group, {
+        xMinMm: -halfApronL,
+        xMaxMm: halfApronL,
+        zMinMm: -halfPitW - backMargin,
+        zMaxMm: -halfPitW - angLeg,
+        topYMm: fglY,
+        thicknessMm: paveH,
+        borderEdges: ['zMax'],
+        name: 'tree_pit_back_paving',
+        label: 'Paving Unit Footway (60 mm, H 5114C)',
+        dimsMm: `${apronL} × ${backMargin - angLeg} × 60 mm`,
       });
-      createBoxMm(group, apronL, paveH, frontMargin, makeScaledPavingMat(mats.blockPaving, apronL, frontMargin), {
-        y: mm(fglY - paveH / 2),
-        z: mm(pitW / 2 + frontMargin / 2),
-        label: 'Paving Unit Strip (Kerb Side)',
-        dimsMm: `${apronL} × ${frontMargin} × 60 mm`,
-        materialName: 'Precast Concrete Paving Units',
+      addPavingBlockFootwayMm(group, {
+        xMinMm: -halfApronL,
+        xMaxMm: halfApronL,
+        zMinMm: halfPitW + angLeg,
+        zMaxMm: halfPitW + frontMargin,
+        topYMm: fglY,
+        thicknessMm: paveH,
+        borderEdges: ['zMin'],
+        name: 'tree_pit_front_paving',
+        label: 'Paving Unit Strip — Kerb Side (60 mm, H 5114C)',
+        dimsMm: `${apronL} × ${frontMargin - angLeg} × 60 mm`,
       });
       const sideL = (apronL - pitL) / 2;
-      const sideMat = makeScaledPavingMat(mats.blockPaving, sideL, pitW);
       for (const side of [-1, 1]) {
-        createBoxMm(group, sideL, paveH, pitW, sideMat, {
-          y: mm(fglY - paveH / 2),
-          x: mm(side * (pitL / 2 + sideL / 2)),
-          label: 'Paving Unit Footway (H 5114C)',
-          dimsMm: `${sideL} × ${pitW} × 60 mm`,
-          materialName: 'Precast Concrete Paving Units',
+        const sx0 = side === -1 ? -halfApronL : halfPitL + angLeg;
+        const sx1 = side === -1 ? -halfPitL - angLeg : halfApronL;
+        addPavingBlockFootwayMm(group, {
+          xMinMm: sx0,
+          xMaxMm: sx1,
+          zMinMm: -halfPitW - angLeg,
+          zMaxMm: halfPitW + angLeg,
+          topYMm: fglY,
+          thicknessMm: paveH,
+          borderEdges: [side === -1 ? 'xMax' : 'xMin'],
+          name: `tree_pit_side_paving_${side > 0 ? 'r' : 'l'}`,
+          label: 'Paving Unit Footway (60 mm, H 5114C)',
+          dimsMm: `${sideL - angLeg} × ${pitW + angLeg * 2} × 60 mm`,
         });
       }
 
-      // K1 Kerb along road edge (+Z)
+      // Grounded K1 Kerb along road edge (+Z) + 45 mm concrete kerb bed down to Y = 0
       addK1KerbRow(group, apronL, kerbZ, fglY - 125, lm.kerbConc, '+Z');
+      createBoxMm(group, apronL, 45, 125, mats.mortarBed, {
+        y: mm(22.5),
+        z: mm(kerbZ + 62.5),
+        isFooting: true,
+        label: 'Grade 20/20 Concrete Kerb Bedding',
+        dimsMm: `${apronL} × 125 × 45 mm`,
+        materialName: 'Grade 20/20 Concrete',
+      });
 
-      // 4 sides of in-situ Grade 20/20 mass concrete frame footing (205 mm wide) + GMS 75×50×5 angle edging
-      const footH = 220;
+      // 4 sides of grounded in-situ Grade 20/20 mass concrete frame footing (205 mm wide, Y: 0..240)
+      const footH = fglY - paveH; // 240 mm -> bottom sits flush on Y = 0
+      const footOuterX = halfPitL + angLeg + footW;
+      const footOuterZ = halfPitW + angLeg + footW;
       const frameSides = [
-        { x: 0, z: -pitW / 2 - footW / 2, l: pitL + footW * 2, w: footW },
-        { x: 0, z: pitW / 2 + footW / 2, l: pitL + footW * 2, w: footW },
-        { x: -pitL / 2 - footW / 2, z: 0, l: footW, w: pitW },
-        { x: pitL / 2 + footW / 2, z: 0, l: footW, w: pitW },
+        { x: 0, z: -halfPitW - angLeg - footW / 2, l: pitL + (angLeg + footW) * 2, w: footW },
+        { x: 0, z: halfPitW + angLeg + footW / 2, l: pitL + (angLeg + footW) * 2, w: footW },
+        { x: -halfPitL - angLeg - footW / 2, z: 0, l: footW, w: pitW + angLeg * 2 },
+        { x: halfPitL + angLeg + footW / 2, z: 0, l: footW, w: pitW + angLeg * 2 },
       ];
       for (const s of frameSides) {
         createBoxMm(group, s.l, footH, s.w, mats.concreteExposed, {
           x: mm(s.x),
           z: mm(s.z),
-          y: mm(fglY - paveH - footH / 2),
+          y: mm(footH / 2),
           isFooting: true,
           label: 'In-Situ Mass Concrete Frame Footing (205 mm)',
           dimsMm: `${s.l} × ${s.w} × ${footH} mm`,
           materialName: 'Grade 20/20 Concrete (H 5145A)',
         });
       }
+
+      // Sand-cement bedding + granular sub-base strictly outside concrete frame footing (ZERO floating, ZERO clash)
+      const addOuterBedAndSub = (x0, x1, z0, z1) => {
+        const wX = x1 - x0;
+        const wZ = z1 - z0;
+        if (wX < 5 || wZ < 5) return;
+        const cx = (x0 + x1) / 2;
+        const cz = (z0 + z1) / 2;
+        createBoxMm(group, wX, bedH, wZ, lm.sandBed, {
+          x: mm(cx),
+          z: mm(cz),
+          y: mm(footH - bedH / 2),
+          label: '25 mm Sand-Cement Bedding',
+          dimsMm: `${Math.round(wX)} × ${Math.round(wZ)} × 25 mm`,
+          materialName: 'Dry Sand-Cement Mix',
+        });
+        createBoxMm(group, wX, footH - bedH, wZ, lm.subBase, {
+          x: mm(cx),
+          z: mm(cz),
+          y: mm((footH - bedH) / 2),
+          label: 'Granular Sub-Base beneath Footway',
+          dimsMm: `${Math.round(wX)} × ${Math.round(wZ)} × ${footH - bedH} mm`,
+          materialName: 'Granular Sub-Base (Type 1)',
+        });
+      };
+      addOuterBedAndSub(-halfApronL, halfApronL, -halfPitW - backMargin, -footOuterZ);
+      addOuterBedAndSub(-halfApronL, halfApronL, footOuterZ, kerbZ);
+      addOuterBedAndSub(-halfApronL, -footOuterX, -footOuterZ, footOuterZ);
+      addOuterBedAndSub(footOuterX, halfApronL, -footOuterZ, footOuterZ);
+
       // GMS 75×50×5 angle frame inner rim (vertical leg + visible 50 mm horizontal cap flange per Detail X)
       const angSides = [
-        { x: 0, z: -pitW / 2 - 4, l: pitL + 16, w: 8, fx: 0, fz: -pitW / 2 - 25, fl: pitL + 100, fw: 50 },
-        { x: 0, z: pitW / 2 + 4, l: pitL + 16, w: 8, fx: 0, fz: pitW / 2 + 25, fl: pitL + 100, fw: 50 },
-        { x: -pitL / 2 - 4, z: 0, l: 8, w: pitW, fx: -pitL / 2 - 25, fz: 0, fl: 50, fw: pitW },
-        { x: pitL / 2 + 4, z: 0, l: 8, w: pitW, fx: pitL / 2 + 25, fz: 0, fl: 50, fw: pitW },
+        { x: 0, z: -halfPitW - 4, l: pitL + 16, w: 8, fx: 0, fz: -halfPitW - 25, fl: pitL + 100, fw: 50 },
+        { x: 0, z: halfPitW + 4, l: pitL + 16, w: 8, fx: 0, fz: halfPitW + 25, fl: pitL + 100, fw: 50 },
+        { x: -halfPitL - 4, z: 0, l: 8, w: pitW, fx: -halfPitL - 25, fz: 0, fl: 50, fw: pitW },
+        { x: halfPitL + 4, z: 0, l: 8, w: pitW, fx: halfPitL + 25, fz: 0, fl: 50, fw: pitW },
       ];
       for (const s of angSides) {
         createBoxMm(group, s.l, 75, s.w, lm.gmsAngle, {
@@ -1633,10 +2097,10 @@ export const SECTION5_PAVING_MODELS = [
           dimsMm: `${s.l} × ${s.w} × 75 mm`,
           materialName: 'GMS Angle + M8 Bolts @ 300 c/c',
         });
-        createBoxMm(group, s.fl, 8, s.fw, lm.gmsAngle, {
+        createBoxMm(group, s.fl, 5, s.fw, lm.gmsAngle, {
           x: mm(s.fx),
           z: mm(s.fz),
-          y: mm(fglY + 4),
+          y: mm(fglY + 2.5),
           label: 'GMS Angle Flange Lip (50×5 mm, Detail X)',
           dimsMm: `${s.fl} × ${s.fw} × 5 mm`,
           materialName: 'GMS Angle + M8 Bolts @ 300 c/c',
@@ -1814,31 +2278,46 @@ export const SECTION5_PAVING_MODELS = [
         materialName: '50 mm Organic Mulch',
       });
 
-      // Back paving-unit footpath (-Z) & front kerb strip (+Z) at true 1:1 block scale
-      createBoxMm(group, len, paveH, backFw, makeScaledPavingMat(mats.blockPaving, len, backFw), {
-        y: mm(fglY - paveH / 2),
-        z: mm(-pw / 2 - backFw / 2),
-        label: 'Paving Unit Footway (H 5114C)',
-        dimsMm: `${len} × ${backFw} × 60 mm`,
-        materialName: 'Precast Concrete Paving Units',
+      // Back real 3D paving-unit footpath (-Z) & front kerb strip (+Z) with border along GMS frames
+      const angLeg = 8;
+      const footW = 205;
+      const footH = fglY - paveH; // 240 mm -> rests cleanly on Y = 0
+      const bedH = 25;
+
+      addPavingBlockFootwayMm(group, {
+        xMinMm: -len / 2,
+        xMaxMm: len / 2,
+        zMinMm: -pw / 2 - backFw,
+        zMaxMm: -pw / 2 - angLeg,
+        topYMm: fglY,
+        thicknessMm: paveH,
+        borderEdges: ['zMax'],
+        name: 'kerb_planter_back_paving',
+        label: 'Paving Unit Footway (60 mm, H 5114C)',
+        dimsMm: `${len} × ${backFw - angLeg} × 60 mm`,
       });
-      createBoxMm(group, len, paveH, frontStrip, makeScaledPavingMat(mats.blockPaving, len, frontStrip), {
-        y: mm(fglY - paveH / 2),
-        z: mm(pw / 2 + frontStrip / 2),
-        label: '330 mm Kerb-Side Paving Strip',
-        dimsMm: `${len} × 330 × 60 mm`,
-        materialName: 'Precast Concrete Paving Units',
+      addPavingBlockFootwayMm(group, {
+        xMinMm: -len / 2,
+        xMaxMm: len / 2,
+        zMinMm: pw / 2 + angLeg,
+        zMaxMm: pw / 2 + frontStrip,
+        topYMm: fglY,
+        thicknessMm: paveH,
+        borderEdges: ['zMin'],
+        name: 'kerb_planter_front_paving',
+        label: '330 mm Kerb-Side Paving Strip (60 mm, H 5114C)',
+        dimsMm: `${len} × ${frontStrip - angLeg} × 60 mm`,
       });
 
-      // Concrete footings + 75×50×5 GMS angle frames (vertical leg + visible 50 mm flange) along both edges
+      // Grounded concrete footings + 75×50×5 GMS angle frames along both edges
       for (const side of [-1, 1]) {
-        const edgeZ = side * (pw / 2 + 102.5);
-        createBoxMm(group, len, 220, 205, mats.concreteExposed, {
-          y: mm(fglY - paveH - 110),
+        const edgeZ = side * (pw / 2 + angLeg + footW / 2);
+        createBoxMm(group, len, footH, footW, mats.concreteExposed, {
+          y: mm(footH / 2),
           z: mm(edgeZ),
           isFooting: true,
-          label: 'In-Situ Mass Concrete Frame Footing',
-          dimsMm: `${len} × 205 × 220 mm`,
+          label: 'In-Situ Mass Concrete Frame Footing (205 mm)',
+          dimsMm: `${len} × 205 × ${footH} mm`,
           materialName: 'Grade 20/20 Concrete (H 5146A)',
         });
         createBoxMm(group, len, 75, 8, lm.gmsAngle, {
@@ -1848,8 +2327,8 @@ export const SECTION5_PAVING_MODELS = [
           dimsMm: `${len} × 8 × 75 mm`,
           materialName: 'GMS Angle (H 5145A Detail X)',
         });
-        createBoxMm(group, len, 8, 50, lm.gmsAngle, {
-          y: mm(fglY + 4),
+        createBoxMm(group, len, 5, 50, lm.gmsAngle, {
+          y: mm(fglY + 2.5),
           z: mm(side * (pw / 2 + 25)),
           label: 'GMS Angle Flange Lip (50×5 mm)',
           dimsMm: `${len} × 50 × 5 mm`,
@@ -1857,8 +2336,50 @@ export const SECTION5_PAVING_MODELS = [
         });
       }
 
-      // K1 Kerb along road edge (+Z)
+      // Sand-cement bedding + granular sub-base outside the 205 mm frame footings (ZERO floating, ZERO clash)
+      const backOuterW = backFw - angLeg - footW;
+      const backOuterCZ = -pw / 2 - angLeg - footW - backOuterW / 2;
+      createBoxMm(group, len, bedH, backOuterW, lm.sandBed, {
+        y: mm(footH - bedH / 2),
+        z: mm(backOuterCZ),
+        label: '25 mm Sand-Cement Bedding',
+        dimsMm: `${len} × ${backOuterW} × 25 mm`,
+        materialName: 'Dry Sand-Cement Mix',
+      });
+      createBoxMm(group, len, footH - bedH, backOuterW, lm.subBase, {
+        y: mm((footH - bedH) / 2),
+        z: mm(backOuterCZ),
+        label: 'Granular Sub-Base beneath Footway',
+        dimsMm: `${len} × ${backOuterW} × ${footH - bedH} mm`,
+        materialName: 'Granular Sub-Base (Type 1)',
+      });
+      const frontOuterW = frontStrip - angLeg - footW;
+      const frontOuterCZ = pw / 2 + angLeg + footW + frontOuterW / 2;
+      createBoxMm(group, len, bedH, frontOuterW, lm.sandBed, {
+        y: mm(footH - bedH / 2),
+        z: mm(frontOuterCZ),
+        label: '25 mm Sand-Cement Bedding (Kerb Strip)',
+        dimsMm: `${len} × ${frontOuterW} × 25 mm`,
+        materialName: 'Dry Sand-Cement Mix',
+      });
+      createBoxMm(group, len, footH - bedH, frontOuterW, lm.subBase, {
+        y: mm((footH - bedH) / 2),
+        z: mm(frontOuterCZ),
+        label: 'Granular Sub-Base (Kerb Strip)',
+        dimsMm: `${len} × ${frontOuterW} × ${footH - bedH} mm`,
+        materialName: 'Granular Sub-Base (Type 1)',
+      });
+
+      // K1 Kerb along road edge (+Z) + 45 mm concrete kerb bed down to Y = 0
       addK1KerbRow(group, len, pw / 2 + frontStrip, fglY - 125, lm.kerbConc, '+Z');
+      createBoxMm(group, len, 45, 125, mats.mortarBed, {
+        y: mm(22.5),
+        z: mm(pw / 2 + frontStrip + 62.5),
+        isFooting: true,
+        label: 'Grade 20/20 Concrete Kerb Bedding',
+        dimsMm: `${len} × 125 × 45 mm`,
+        materialName: 'Grade 20/20 Concrete',
+      });
 
       // Subtle indicative tree trunk in center
       createCylMm(group, 95, 115, 1750, lm.bark, {
@@ -1930,14 +2451,14 @@ export const SECTION5_PAVING_MODELS = [
         materialName: 'Tree Trunk',
       });
 
-      // 2 nos. 40×40×4 L-angle iron stakes (~1000 mm above ground, 250 mm extra stub)
+      // 2 nos. 40×40×4 L-angle iron stakes (~1000 mm above ground, centered around local origin so caps align cleanly)
       const angleShape = new THREE.Shape();
-      angleShape.moveTo(0, 0);
-      angleShape.lineTo(40, 0);
-      angleShape.lineTo(40, 4);
-      angleShape.lineTo(4, 4);
-      angleShape.lineTo(4, 40);
-      angleShape.lineTo(0, 40);
+      angleShape.moveTo(-20, -20);
+      angleShape.lineTo(20, -20);
+      angleShape.lineTo(20, -16);
+      angleShape.lineTo(-16, -16);
+      angleShape.lineTo(-16, 20);
+      angleShape.lineTo(-20, 20);
       angleShape.closePath();
       const sGeo = new THREE.ExtrudeGeometry(angleShape, { depth: mm(1120), bevelEnabled: false });
       sGeo.scale(mm(1), mm(1), 1);
@@ -1945,7 +2466,7 @@ export const SECTION5_PAVING_MODELS = [
 
       for (const side of [-1, 1]) {
         const stake = new THREE.Mesh(sGeo, lm.stakeSteel);
-        stake.position.set(mm(side * offset - 20), 0, mm(-20));
+        stake.position.set(mm(side * offset), 0, 0);
         if (side === 1) stake.rotation.y = Math.PI;
         stake.castShadow = true;
         stake.receiveShadow = true;

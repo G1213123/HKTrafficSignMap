@@ -5,6 +5,7 @@ import {
   createBoxMm,
   createCylMm,
 } from '../geometryHelpers.js';
+import { addPavingBlockFootwayMm } from '../pavingUnitBuilder.js';
 
 // --- Shared procedural textures (SSR-safe) for tactile paving & timber ---
 function createTactileWarningTexture(colorHex = '#d4a72c', dotHex = '#b38818') {
@@ -752,15 +753,21 @@ export function buildH1101FCrossSection(group, mats, {
     });
   }
 
-  // Adjacent standard paved footway (H 1103G: 60mm block + 30mm bed run to kBack; 100mm sub-base stops flush at kBack-150 backing!)
+  // Adjacent standard paved footway (H 1103G / H 5114C: real 3D 60mm herringbone paving units + 30mm bed + 100mm sub-base!)
   if (includeFootway) {
     const fwCZ = kerbBackZMm - footwayWidthMm / 2;
-    createBoxMm(group, lengthMm, 60, footwayWidthMm, mats.blockPaving || mats.concreteExposed, {
-      y: mm(fwTopY - 30),
-      z: mm(fwCZ),
+    addPavingBlockFootwayMm(group, {
+      xMinMm: -lengthMm / 2,
+      xMaxMm: lengthMm / 2,
+      zMinMm: kerbBackZMm - footwayWidthMm,
+      zMaxMm: kerbBackZMm,
+      topYMm: fwTopY,
+      thicknessMm: 60,
+      borderEdges: ['zMax'],
       name: 'footway_paving',
-      label: 'Footway Paving Units (60mm, H 1103G)',
+      label: 'Footway Paving Units (60mm, H 1103G / H 5114C)',
       dimsMm: `${lengthMm} × ${footwayWidthMm} × 60 mm`,
+      materialName: 'Precast Concrete Paving Units (200×100×60mm, 90° Herringbone)',
     });
     createBoxMm(group, lengthMm, 30, footwayWidthMm, sandBedMat, {
       y: mm(fwTopY - 75),
@@ -2118,8 +2125,23 @@ export const SECTION1_ROAD_MODELS = [
       const backH = (125 - fwSlabThk) - foundTopY; // 50 - (-145) = 195mm, flush under slab
       createBoxMm(group, len, backH, 150, backingMat, { y: mm(foundTopY + backH / 2), z: mm(-75), name: 'kerb_backing', label: `20/20 Concrete Backing (150×${backH}mm, H 1103G)` });
 
-      // Carriageway side (80mm pavers + 30mm bed + monolithic road-base + 225mm sub-base w/ 150mm shelf + 45° ramp + subgrade)
-      createBoxMm(group, len, cwayBlockH, cwayW, paverMat, { y: mm(-cwayBlockH / 2), z: mm(125 + cwayW / 2), name: 'cway_pavers', label: 'Carriageway Paving Blocks (80mm, H 1103G)' });
+      // Carriageway side (real 3D 80mm paving units + 30mm bed + monolithic road-base + 225mm sub-base w/ 150mm shelf + 45° ramp + subgrade)
+      addPavingBlockFootwayMm(group, {
+        xMinMm: -len / 2,
+        xMaxMm: len / 2,
+        zMinMm: 125,
+        zMaxMm: 125 + cwayW,
+        topYMm: 0,
+        thicknessMm: cwayBlockH,
+        baseRgb: isConcBase ? [176, 134, 112] : [166, 168, 172],
+        borderEdges: ['zMin'],
+        name: 'cway_pavers',
+        label: 'Carriageway Paving Blocks (80mm, H 1103G)',
+        dimsMm: `${len} × ${cwayW} × 80 mm`,
+        materialName: isConcBase
+          ? 'Clay / Granite Paving Units (80mm, 90° Herringbone, H 1103G)'
+          : 'Precast Concrete Paving Units (80mm, 90° Herringbone, H 1103G)',
+      });
       createBoxMm(group, len, bedH, cwayW, sandMat, { y: mm(-cwayBlockH - bedH / 2), z: mm(125 + cwayW / 2), name: 'cway_bedding', label: 'Carriageway Sand / Cement Bedding (30mm)' });
       let curY = -(cwayBlockH + bedH);
       const rbBot = curY - baseH;
@@ -2247,16 +2269,22 @@ export const SECTION1_ROAD_MODELS = [
       };
 
       if (params.footwayType === 'paving_footway') {
-        const paverTex = createPaverPatternTexture();
-        if (paverTex) paverTex.repeat.set(1.5, 1.5);
-        const fwPaverMat = new THREE.MeshStandardMaterial({
-          map: paverTex || undefined,
-          color: 0xffffff,
-          roughness: 0.78,
-          userData: { materialLabel: 'Precast Concrete Footway Pavers (60mm, H 1103G)' },
-        });
         const sandMat = new THREE.MeshStandardMaterial({ color: 0xc2b280, roughness: 0.95, userData: { materialLabel: 'Sand / Sand-Cement Bedding (85:15, 20–30mm, H 1103G)' } });
-        addTaperedSlabMm(group, -len / 2, len / 2, -1800, 0, 179, 179, 125, 125, 60, fwPaverMat, 'paving_fw_blocks', '60mm Footway Paving Units (3% fall, H 1103G)');
+        addPavingBlockFootwayMm(group, {
+          xMinMm: -len / 2,
+          xMaxMm: len / 2,
+          zMinMm: -1800,
+          zMaxMm: 0,
+          topYMm: 125,
+          thicknessMm: 60,
+          zSlopeRefMm: 0,
+          slopeYPerZ: -0.03,
+          borderEdges: ['zMax'],
+          name: 'paving_fw_blocks',
+          label: '60mm Footway Paving Units (3% fall, H 1103G)',
+          dimsMm: `${len} × 1800 × 60 mm`,
+          materialName: 'Precast Concrete Paving Units (200×100×60mm, 90° Herringbone, H 1103G)',
+        });
         addTaperedSlabMm(group, -len / 2, len / 2, -1800, 0, 119, 119, 65, 65, 30, sandMat, 'paving_fw_bedding', '30mm Sand / Sand-Cement Bedding (85:15, H 1103G)');
         addTaperedSlabMm(group, -len / 2, len / 2, -1800, -150, 89, 89, 39.5, 39.5, 100, subBaseMat, 'paving_fw_subbase', '100mm Sub-Base (abutting backing, H 1103G)');
         addLoftedKerbMm(group, -len / 2, len, 250, 250, 25, 100, 25, 100, 125, mats.concreteExposed, 'Type K1 Kerb');
