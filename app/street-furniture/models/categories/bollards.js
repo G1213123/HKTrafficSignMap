@@ -637,7 +637,7 @@ export const BOLLARD_MODELS = [
       steel: '4 × M10 S.S. Rag Bolts & Nuts (BS 6105 Grade A4, Property Class 80) · 230×280 mm spacing',
       concrete: 'Grade 20/20 tapered plinth (400×350 → 360×310 mm, 75 mm proud, 180 mm buried) + 4 × 160×160×120 mm pads + cement grout',
       finish: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow (front/rear ≥150,000 mm²; side ≥20,000 mm² NRTB / ≥40,000 mm² O-NRTB)',
-      notes: 'H 2314: Min. 900 mm H above ground; top of Ø300 mm roundel (700 cm²) ≤70 mm below top extremity; black or grey body.',
+      notes: 'H 2314: Min. 900 mm H above ground; top of Ø300 mm roundel (700 cm²) ≤70 mm below top extremity; black or grey body (ref. TMP Evo-MAX 450×200×925 mm / Evo-N 370×90×925 mm).',
     },
     params: [
       {
@@ -667,6 +667,7 @@ export const BOLLARD_MODELS = [
         options: [
           { value: 'black', label: 'Black Polymer' },
           { value: 'grey', label: 'Dark Grey Polymer' },
+          { value: 'white', label: 'White Polymer (Evo-MAX Ref.)' },
         ],
         default: 'black',
       },
@@ -674,10 +675,16 @@ export const BOLLARD_MODELS = [
     build(params, mats) {
       const group = new THREE.Group();
       const isOmni = params.bollardType === 'onrtb';
+      const bodyColorHex =
+        params.bodyColor === 'white'
+          ? 0xf0f2f4
+          : params.bodyColor === 'grey'
+            ? 0x4b525a
+            : 0x1e2228;
       const bodyMat = new THREE.MeshStandardMaterial({
-        color: params.bodyColor === 'grey' ? 0x4b525a : 0x1e2228,
-        roughness: 0.52,
-        metalness: 0.08,
+        color: bodyColorHex,
+        roughness: params.bodyColor === 'white' ? 0.42 : 0.52,
+        metalness: 0.06,
         userData: { materialLabel: 'Rotationally Moulded Flexible Polymer (H 2314 Note 1)' },
       });
       const baseMat = new THREE.MeshStandardMaterial({
@@ -925,30 +932,28 @@ export const BOLLARD_MODELS = [
       } else {
         // ====================================================================
         // H 2313 — O-NRTB Tapered 6-Panel Convex Hexagonal (CL0058 / CL0059)
-        // Slender tapered bottom flaring smoothly outward to broad wide top!
+        // Proportions calibrated to TMP Evo-MAX (450 W × 200 D × 925 mm H above plinth):
+        // Straight vertical upper body (~58%), clean diagonal taper curving into slender stem (~42%)!
         // ====================================================================
-        // Slender vertical stub neck connecting base (y=115) cleanly into bottom of tapered body (y=220)
-        createBoxMm(group, 108, 110, 76, bodyMat, {
-          y: mm(170),
-          label: 'O-NRTB Slender Rebound Stem',
-          dimsMm: '108 × 76 × 110 mm',
+        // Short square stub neck connecting base (y=115) cleanly into bottom of shell (y=170)
+        createBoxMm(group, 124, 62, 92, baseMat, {
+          y: mm(146),
+          label: 'O-NRTB Rebound Neck (Ref. Evo-MAX)',
+          dimsMm: '124 × 92 × 62 mm',
         });
 
-        // Section B-B convex hexagonal rings matching CL0058 ELEVATION & SIDE ELEVATION:
-        // Vertical upper body (~y=560..975, keeps Ø300 roundel plumb), then smooth synchronized curve
-        // in BOTH Front width (fx, vx) AND Side depth (hz) into the slender stub stem/footing (~y=205..560)!
+        // Section B-B convex hexagonal rings calibrated to Evo-MAX (450 W × 200 D × 925 mm above 75 mm plinth -> apex 1000 mm)
         // [y, fx (flat front half-width), vx (outer V-tip half-width), hz (front/rear half-depth)]
         const rings = [
-          [205,  58,  84, 39],
-          [225,  66,  96, 43],
-          [265,  84, 122, 51],
-          [325, 108, 156, 63],
-          [400, 130, 188, 76],
-          [480, 145, 208, 86],
-          [560, 153, 218, 92],
-          [700, 157, 222, 92],
-          [850, 160, 225, 92],
-          [975, 162, 227, 92],
+          [165,  58,  72,  46],
+          [190,  66,  86,  52],
+          [270, 102, 134,  68],
+          [360, 138, 186,  86],
+          [430, 158, 218,  97],
+          [465, 163, 225, 100], // exact 450 W × 200 D vertical section starts!
+          [700, 163, 225, 100], // 100% straight vertical flanks
+          [940, 163, 225, 100], // 100% straight vertical flanks
+          [968, 160, 222,  98], // crisp shoulder bevel
         ];
         // Build ring vertices in CCW order looking from +Y (6 corners of convex hexagon)
         const hexVertsAt = ([y, fx, vx, hz]) => [
@@ -959,10 +964,10 @@ export const BOLLARD_MODELS = [
           [-fx, y, -hz], // 4 rear-left
           [-vx, y,   0], // 5 outer-left
         ];
-        // Arched roof crown height per corner (center rises to y=1010, outer shoulders at 975)
+        // Arched roof crown (apex y=1000 mm = exact 925 mm above plinth; outer corners slope to 968 mm)
         const topCrownAt = (x) => {
-          const t = Math.min(1, Math.abs(x) / 227);
-          return 1010 - 35 * t * t;
+          const t = Math.min(1, Math.abs(x) / 225);
+          return 1000 - 32 * t * t;
         };
 
         const bodyPos = [];
@@ -989,9 +994,9 @@ export const BOLLARD_MODELS = [
           const j = (i + 1) % 6;
           pushTri(botC, botV[j], botV[i]);
         }
-        // Gently arched crowned top roof from top ring edges up to ridge line (x=0 -> 1010)
+        // Gently arched crowned top roof from top ring edges up to ridge line (x=0 -> 1000)
         const topV = hexVertsAt(rings[rings.length - 1]);
-        const topCenter = [0, 1010, 0];
+        const topCenter = [0, 1000, 0];
         const topCrowned = topV.map(([x, , z]) => [x, topCrownAt(x), z]);
         for (let i = 0; i < 6; i++) {
           const j = (i + 1) % 6;
@@ -1004,8 +1009,8 @@ export const BOLLARD_MODELS = [
         loftGeo.computeVertexNormals();
         addMesh(group, loftGeo, bodyMat, {
           name: 'onrtb_hex_body',
-          label: 'O-NRTB Convex Hexagonal Body (H 2313 / CL0058)',
-          dimsMm: '168×78 (neck) → 454×184 (upper) × 1010 mm H',
+          label: 'O-NRTB Convex Hexagonal Body (H 2313 / Ref. Evo-MAX)',
+          dimsMm: '450 W × 200 D × 925 mm H (above plinth)',
           materialName: 'Flexible Rotationally Moulded Polymer (H 2314)',
         });
 
@@ -1057,28 +1062,22 @@ export const BOLLARD_MODELS = [
           return g;
         };
 
-        // Front & Rear Fluorescent Yellow Conspicuity Panels (≥150,000 mm² each — hugs curved lower depth too!)
-        const frontPanelGeo = buildFacetPanels([[0, 1], [3, 4]], 1, 955, 0.05, 0.95, 2.5);
+        // Front & Rear Fluorescent Yellow Conspicuity Panels (Ref. Evo-MAX: 405×785 mm, 269,037 mm²)
+        const frontPanelGeo = buildFacetPanels([[0, 1], [3, 4]], 1, 955, 0.04, 0.96, 2.5);
         addMesh(group, frontPanelGeo, mats.fluorescentYellow, {
           name: 'front_conspicuity_panel',
           label: 'Front/Rear Conspicuity Panel (≥150,000 mm²)',
-          dimsMm: 'Vertical upper 298 W, curved lower in X & Z · 730 mm H',
+          dimsMm: 'Vertical upper 313 W + tapered lower · 765 mm H (Class R3B)',
           materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
         });
 
-        // Circular Ø300 mm sign roundels seated plumb on vertical upper front/rear flat faces (y=660..960)
+        // Circular Ø300 mm sign roundels seated plumb on vertical upper front/rear flat faces (y=645..945)
+        const omniSignY = 795;
         for (const side of [-1, 1]) {
-          createCylMm(group, 155, 155, 8, bodyMat, {
-            y: mm(signCenterY),
-            z: mm(side * 96),
-            rx: Math.PI / 2,
-            label: 'Sign Roundel Recessed Rim',
-            dimsMm: 'Ø310 mm',
-          }, 36);
           const faceGeo = new THREE.CircleGeometry(mm(150), 36);
           addMesh(group, faceGeo, signMat, {
-            y: mm(signCenterY),
-            z: mm(side * 100.5),
+            y: mm(omniSignY),
+            z: mm(side * 105.5),
             ry: side === -1 ? Math.PI : 0,
             label: `Keep ${params.direction === 'left' ? 'Left' : 'Right'} Sign Face (Ø300)`,
             dimsMm: 'Ø300 mm (700 cm²)',
@@ -1086,20 +1085,20 @@ export const BOLLARD_MODELS = [
           });
         }
 
-        // 4 × Convex V-Facet Side Conspicuity Panels (2 left + 2 right, ≥40,000 mm² each)
-        const sidePanelGeo = buildFacetPanels([[1, 2], [2, 3], [4, 5], [5, 0]], 2, 955, 0.14, 0.86, 2.5);
+        // 4 × Convex V-Facet Side Conspicuity Panels (Ref. Evo-MAX: ~90 mm wide × 455+ mm vertical upper + taper)
+        const sidePanelGeo = buildFacetPanels([[1, 2], [2, 3], [4, 5], [5, 0]], 2, 952, 0.09, 0.91, 2.5);
         addMesh(group, sidePanelGeo, mats.fluorescentYellow, {
           name: 'side_conspicuity_panel',
           label: 'O-NRTB Convex V-Facet Side Panels (≥40,000 mm², 4 No.)',
-          dimsMm: '4 × Vertical-Upper / Curved-Lower Facets · 265–955 mm H',
+          dimsMm: '4 × ~95 W × 682 mm H (Ref. Evo-MAX 81,231 mm²)',
           materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
         });
       }
 
-      const typeLabel = isOmni ? 'H 2313 O-NRTB (6-panel 360°)' : 'H 2312 NRTB (Paddle)';
+      const typeLabel = isOmni ? 'H 2313 O-NRTB (Ref. Evo-MAX)' : 'H 2312 NRTB (Paddle)';
       return {
         group,
-        dimensionsMm: { length: isOmni ? 454 : 380, width: 400, height: 1310 },
+        dimensionsMm: { length: isOmni ? 450 : 380, width: 400, height: 1300 },
         summary: `${typeLabel} · Ø300 Keep ${params.direction === 'left' ? 'Left' : 'Right'} · Grade 20/20 plinth + 4 pads`,
       };
     },
