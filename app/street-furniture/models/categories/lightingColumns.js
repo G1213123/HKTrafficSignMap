@@ -662,8 +662,12 @@ function addFoundation(group, spec, foundationType, mats, lm) {
     const sockTopY = 100;
     const sockBotY = -75 - blkDepth + 100;
     const sockH = sockTopY - sockBotY;
-    const rOut = spec.socketOdMm / 2;
-    const rIn = spec.socketIdMm / 2;
+    // Reconcile CL0002J (Jun 2018) base ODs with CL0003D (May 2007) nominal sockets (4/5.1m Ø165>Ø150, 10m Ø219>Ø206)
+    const effSocketIdMm = Math.max(spec.socketIdMm, spec.baseOdMm + 12);
+    const effSocketOdMm = Math.max(spec.socketOdMm, effSocketIdMm + 10);
+    const socketOversized = effSocketIdMm > spec.socketIdMm;
+    const rOut = effSocketOdMm / 2;
+    const rIn = effSocketIdMm / 2;
     const sockShape = new THREE.Shape();
     sockShape.absarc(0, 0, rOut, 0, Math.PI * 2, false);
     const sockHole = new THREE.Path();
@@ -677,8 +681,10 @@ function addFoundation(group, spec, foundationType, mats, lm) {
     sockMesh.castShadow = true;
     tagObject(
       sockMesh,
-      'Galvanized Pole Socket Sleeve (CL0003D)',
-      `Ø${spec.socketOdMm} OD / Ø${spec.socketIdMm} ID × ${sockH} mm`,
+      socketOversized
+        ? `Galvanized Pole Socket Sleeve (Sized for CL0002J Base)`
+        : 'Galvanized Pole Socket Sleeve (CL0003D)',
+      `Ø${effSocketOdMm} OD / Ø${effSocketIdMm} ID × ${sockH} mm`,
       'Grade 43 Steel · Hot-Dip Galv.'
     );
     group.add(sockMesh);
@@ -825,7 +831,7 @@ export const LIGHTING_COLUMN_MODELS = [
       steel: 'Grade 43 steel to BS 4360 · Hot-dip galvanized to BS EN ISO 1461 (painted light grey)',
       concrete: 'Grade 30/20 concrete surround Ø350–Ø520 mm (CL0002J) or 1000×1000 block (CL0003D)',
       finish: 'Use Footings toggle to inspect underground planting depth, cable slot & pole socket webs',
-      notes: '15 m column omitted as base diameter & G are subject to Engineer approval (CL0002J Note 2). Lantern head is representative.',
+      notes: '15 m column omitted (CL0002J Note 2). For 4/5.1/10 m socket mounts, sleeve ID is sized to CL0002J (2018) base OD + 12 mm (nominal CL0003D 2007 IDs match older CL0014D). Lantern head is representative.',
     },
     params: [
       {
@@ -911,7 +917,13 @@ export const LIGHTING_COLUMN_MODELS = [
       const hasGuard = params.antiClimb === 'yes';
 
       // 1. Main column body (LatheGeometry: underground root -> base ØB -> swage taper CL0012 -> shaft Øshaft -> top A)
-      const rootBottomY = foundation === 'planted' ? -spec.plantingDepthMm : foundation === 'socket' ? -800 : 25;
+      // For pole socket mounts, seat root flush on top of 600×600×10 socket base plate (-75 - blkDepth + 110)
+      const rootBottomY =
+        foundation === 'planted'
+          ? -spec.plantingDepthMm
+          : foundation === 'socket'
+            ? -75 - spec.socketBlockDepthMm + 110
+            : 25;
       const rBase = spec.baseOdMm / 2;
       const rShaft = spec.shaftOdMm / 2;
       const swageH = 180;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 function makeConcreteTexture() {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -22,6 +23,7 @@ function makeConcreteTexture() {
 }
 
 function makeAsphaltTexture() {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -44,6 +46,7 @@ function makeAsphaltTexture() {
 }
 
 function makeBlockPavingTexture(baseRgb = [164, 166, 168], pattern = 'herringbone') {
+  if (typeof document === 'undefined') return null;
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -118,6 +121,7 @@ export function createStreetNamePlateTexture({
   arrowMode = 'double',
   lengthMm = 1400,
 }) {
+  if (typeof document === 'undefined') return null;
   const w = 1024;
   const h = Math.round((324 / lengthMm) * w);
   const canvas = document.createElement('canvas');
@@ -191,6 +195,7 @@ export function createStreetNamePlateTexture({
 }
 
 export function createKeepLeftSignTexture(direction = 'left') {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -226,6 +231,7 @@ export function createKeepLeftSignTexture(direction = 'left') {
 }
 
 export function createTrafficSignTexture(signType = 'stop') {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;

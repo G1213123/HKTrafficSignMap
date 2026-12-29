@@ -864,7 +864,9 @@ export const SECTION3_DRAINAGE_MODELS = [
       const frameDepth = params.frameDepth === 'deep' ? 100 : grType === 'ga1_compound' ? 110 : grType === 'ga2_325' ? 75 : 85;
 
       const baseH = 150;
-      const chamberDepth = isFormer ? 950 : 750;
+      // In-situ (H 3107A/08A): 400 sump below invert + Ø225 pipe + 150 collar + 85 frame = 860 mm
+      // Former (H 3109B/10B): 25 pot bottom + 900 Min. clear pot + 150 backfill rendering + 85 frame = 1160 mm
+      const chamberDepth = isFormer ? 1160 : 860;
       const roadTopY = baseH + chamberDepth;
       const kerbBackZ = 0;
       const kerbFrontZ = 125;
@@ -968,7 +970,10 @@ export const SECTION3_DRAINAGE_MODELS = [
       const innerR = isFormer ? 75 : 112.5;
       const outerR = innerR + 14;
       const pipeLen = isFormer ? 720 : 620;
-      const pipeYStart = baseH + (isFormer ? 430 : 340);
+      // H 3107A/08A: invert exactly 400 mm above base slab top (pipeYStart = baseH + 400 + 112.5)
+      // H 3109B: crown ~225 mm below grating underside (inside Min. 150–310 range)
+      // H 3110B: trapped outlet invert at baseH + 545 mm (flush with water seal, Min. 85 mm trap hood)
+      const pipeYStart = isFormer ? (isTrapped ? baseH + 620 : wallTopY - 300) : baseH + 400 + innerR;
       const pipeZStart = isFormer ? chamberCenterZ + potInnerR : chamberCenterZ + innerW / 2;
       const pipeZMid = pipeZStart + (pipeLen / 2) * Math.cos(slopeRad);
       const pipeYMid = pipeYStart - (pipeLen / 2) * Math.sin(slopeRad);
@@ -1126,9 +1131,30 @@ export const SECTION3_DRAINAGE_MODELS = [
           }
         };
 
+        const potTopY = wallTopY - 150; // exact Min. 900 mm inner depth (baseH+25 .. baseH+925), leaving 150 mm backfill rendering collar!
         addPotRing(baseH + 25, portBotY, false);
         addPotRing(portBotY, portTopY, true);
-        addPotRing(portTopY, wallTopY, false);
+        addPotRing(portTopY, potTopY, false);
+
+        // 150 mm cement-mortar backfill rendering collar between pot rim and grating frame (H 3109B / H 3110B Sec. B-B)
+        const collarShape = new THREE.Shape();
+        collarShape.absarc(0, 0, potOuterR, 0, Math.PI * 2, false);
+        const collarHole = new THREE.Path();
+        collarHole.absarc(0, 0, potInnerR, 0, Math.PI * 2, true);
+        collarShape.holes.push(collarHole);
+        const collarGeo = new THREE.ExtrudeGeometry(collarShape, { depth: wallTopY - potTopY, bevelEnabled: false, curveSegments: 28 });
+        collarGeo.scale(mm(1), mm(1), mm(1));
+        collarGeo.rotateX(-Math.PI / 2);
+        const collarMesh = new THREE.Mesh(collarGeo, mats.mortarBed || mats.concreteExposed);
+        collarMesh.position.set(0, mm(potTopY), mm(chamberCenterZ));
+        collarMesh.receiveShadow = true;
+        tagObject(
+          collarMesh,
+          'Backfill Rendering Collar (150 mm, H 3109B/10B)',
+          `Ø${potInnerR * 2} ID × ${wallTopY - potTopY} mm`,
+          '1:3 Cement-Sand Rendering'
+        );
+        group.add(collarMesh);
 
         // Terracotta spigot/socket collar joining pot wall directly to the hollow Ø150 outlet pipe!
         createHollowPipeMm(group, outerR + 12, innerR, 42, lm.gullyPot, {
@@ -1142,16 +1168,38 @@ export const SECTION3_DRAINAGE_MODELS = [
         });
 
         if (isTrapped) {
+          // Water seal level flush with outlet pipe invert (portBotY = baseH + 545 mm)
           createCylMm(group, potInnerR - 2, potInnerR - 2, 14, lm.waterDark, {
-            y: mm(baseH + 340),
+            y: mm(portBotY - 7),
             z: mm(chamberCenterZ),
-            label: 'Water Seal Level (H 3110B)',
-            dimsMm: 'Ø446 mm',
+            label: 'Water Seal Level (Flush w/ Invert, H 3110B)',
+            dimsMm: `Ø446 mm @ ${portBotY - baseH} mm above base`,
+          });
+          // Submerged trap baffle/hood enclosing the outlet mouth (extends 110 mm below water seal ≥ Min. 85 mm!)
+          const hoodBotY = portBotY - 110;
+          const hoodTopY = portTopY + 12;
+          const hoodH = hoodTopY - hoodBotY;
+          const hoodW = 210;
+          createBoxMm(group, hoodW, hoodH, 16, lm.gullyPot, {
+            x: 0,
+            y: mm(hoodBotY + hoodH / 2),
+            z: mm(chamberCenterZ + potInnerR - 68),
+            label: 'Submerged Trap Hood / Baffle (110 mm Seal ≥ Min. 85, H 3110B)',
+            dimsMm: `${hoodW} × 16 × ${hoodH} mm`,
+            materialName: 'Vitrified Clay / Precast Conc. / UPVC',
+          });
+          createBoxMm(group, hoodW, 16, 70, lm.gullyPot, {
+            x: 0,
+            y: mm(hoodTopY - 8),
+            z: mm(chamberCenterZ + potInnerR - 35),
+            label: 'Trap Hood Top Cap (H 3110B)',
+            dimsMm: `${hoodW} × 70 × 16 mm`,
+            materialName: 'Vitrified Clay / Precast Conc. / UPVC',
           });
           // Removable stopper plug & 3 mm S.S. chain above water line near rodding eye
           createCylMm(group, 46, 42, 36, lm.gullyPot, {
             x: 0,
-            y: mm(portTopY + 55),
+            y: mm(portTopY + 65),
             z: mm(chamberCenterZ + potInnerR - 24),
             rx: Math.PI / 2 - 0.1,
             label: 'Removable Stopper Plug (H 3110B)',
@@ -1159,7 +1207,7 @@ export const SECTION3_DRAINAGE_MODELS = [
           });
           createCylMm(group, 3, 3, 210, lm.ssChain, {
             x: 0,
-            y: mm(portTopY + 170),
+            y: mm(portTopY + 180),
             z: mm(chamberCenterZ + potInnerR - 14),
             label: '3 mm S.S. Plug Chain (H 3110B Note 2)',
             dimsMm: 'Ø3 × 210 mm',
