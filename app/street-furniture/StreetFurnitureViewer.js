@@ -7,6 +7,7 @@ import { useI18n } from '../components/I18nProvider';
 import { HYD_MODELS } from './models/catalogModels.js';
 import { HyDSceneManager } from './viewer/sceneManager.js';
 import { CATEGORY_ZH, formatDrawingNo } from './utils.js';
+import DRAWING_LINKS from './drawingLinks.json';
 
 const DEFAULT_CONCRETE_OPACITY_BY_MODEL = {
   h1105: 35,
@@ -58,8 +59,12 @@ export default function StreetFurnitureViewer() {
     () => DEFAULT_CONCRETE_OPACITY_BY_MODEL[initialModelId] ?? 100
   );
   const [hiddenCount, setHiddenCount] = useState(0);
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
+  // Left catalogue drawer stays collapsed by default — users browse the visual catalogue in /sign-index
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  const [inspectorTab, setInspectorTab] = useState('controls'); // 'controls' | 'specs'
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportPos, setExportPos] = useState({ top: 122, right: 12 });
 
   const [hudState, setHudState] = useState({ summary: '', dims: '' });
   const [hoverInfo, setHoverInfo] = useState(null);
@@ -70,19 +75,22 @@ export default function StreetFurnitureViewer() {
   const canvasContainerRef = useRef(null);
   const sceneMgrRef = useRef(null);
   const contextMenuElRef = useRef(null);
+  const exportWrapRef = useRef(null);
+  const exportMenuRef = useRef(null);
   const shouldRefitRef = useRef(true);
   const contextOpenRef = useRef(false);
 
-  const activeModel = useMemo(
-    () => HYD_MODELS.find((m) => m.id === activeModelId) || HYD_MODELS[0],
+  const activeIndex = useMemo(
+    () => Math.max(0, HYD_MODELS.findIndex((m) => m.id === activeModelId)),
     [activeModelId]
   );
+  const activeModel = HYD_MODELS[activeIndex] || HYD_MODELS[0];
   const activeParams = paramsByModel[activeModel.id] || {};
+  const activeDrawingLinks = DRAWING_LINKS[activeModel.id] || [];
   const catLabel = (cat) => (locale === 'zh' ? CATEGORY_ZH[cat] || cat : cat);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.innerWidth <= 900) {
-      setLeftSidebarOpen(false);
+    if (typeof window !== 'undefined' && window.innerWidth <= 960) {
       setRightSidebarOpen(false);
     }
   }, []);
@@ -175,12 +183,21 @@ export default function StreetFurnitureViewer() {
         contextOpenRef.current = false;
         setContextMenu(null);
       }
+      if (
+        exportWrapRef.current &&
+        !exportWrapRef.current.contains(e.target) &&
+        !(exportMenuRef.current && exportMenuRef.current.contains(e.target))
+      ) {
+        setExportOpen(false);
+      }
     };
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         mgr.clearSelection();
         contextOpenRef.current = false;
         setContextMenu(null);
+        setExportOpen(false);
+        setLeftDrawerOpen(false);
       }
     };
 
@@ -209,7 +226,7 @@ export default function StreetFurnitureViewer() {
     const d = built.dimensionsMm;
     setHudState({
       summary: built.summary || '',
-      dims: `L ${Math.round(d.length)} × W ${Math.round(d.width)} × H ${Math.round(d.height)} mm`,
+      dims: `${Math.round(d.length)} × ${Math.round(d.width)} × ${Math.round(d.height)} mm`,
     });
   }, [activeModel, activeParams]);
 
@@ -234,9 +251,18 @@ export default function StreetFurnitureViewer() {
     );
   }, [modelSearch]);
 
-  const modelCategories = useMemo(
-    () => [...new Set(filteredModels.map((m) => m.category))],
-    [filteredModels]
+  const groupedModels = useMemo(() => {
+    const map = new Map();
+    for (const m of filteredModels) {
+      if (!map.has(m.category)) map.set(m.category, []);
+      map.get(m.category).push(m);
+    }
+    return [...map.entries()];
+  }, [filteredModels]);
+
+  const visibleParams = useMemo(
+    () => (activeModel.params || []).filter((p) => !p.showWhen || p.showWhen(activeParams)),
+    [activeModel, activeParams]
   );
 
   function handleSelectModel(modelId) {
@@ -245,9 +271,12 @@ export default function StreetFurnitureViewer() {
     const nextOpacity = DEFAULT_CONCRETE_OPACITY_BY_MODEL[modelId] ?? 100;
     setConcreteOpacity(nextOpacity);
     sceneMgrRef.current?.setConcreteOpacity(nextOpacity);
-    if (typeof window !== 'undefined' && window.innerWidth <= 900) {
-      setLeftSidebarOpen(false);
-    }
+    setLeftDrawerOpen(false);
+  }
+
+  function stepModel(delta) {
+    const nextIdx = (activeIndex + delta + HYD_MODELS.length) % HYD_MODELS.length;
+    handleSelectModel(HYD_MODELS[nextIdx].id);
   }
 
   function updateParam(key, value) {
@@ -269,94 +298,174 @@ export default function StreetFurnitureViewer() {
     }));
   }
 
+  const hasNonDefaultParams = useMemo(
+    () =>
+      (activeModel.params || []).some(
+        (p) => String(activeParams[p.key] ?? p.default) !== String(p.default)
+      ),
+    [activeModel, activeParams]
+  );
+
   return (
     <div className="sf-viewer-shell">
-      <div className="sf-subbar">
+      <header className="sf-subbar">
         <div className="sf-subbar-left">
-          <Link href="/sign-index?tab=streetfurniture" className="sf-back-link">
-            ← {t('Street Furniture')}
+          <Link href="/sign-index?tab=streetfurniture" className="sf-back-link" title={t('Street Furniture')}>
+            <span aria-hidden="true">←</span>
+            <span className="sf-hide-xs">{t('Index')}</span>
           </Link>
-          <span className="sf-subbar-title">
-            {formatDrawingNo(activeModel.drawingNo)} — {activeModel.title}
-          </span>
-        </div>
 
-        <div className="sf-export-bar">
-          <span className="sf-export-label">{t('Export 3D')}:</span>
-          {['glb', 'gltf', 'obj', 'stl'].map((fmt) => (
+          <button
+            type="button"
+            className={`sf-drawer-trigger${leftDrawerOpen ? ' active' : ''}`}
+            onClick={() =>
+              setLeftDrawerOpen((prev) => {
+                const next = !prev;
+                if (next && window.innerWidth <= 960) setRightSidebarOpen(false);
+                return next;
+              })
+            }
+            aria-expanded={leftDrawerOpen}
+            title="Switch model"
+          >
+            <span aria-hidden="true">☰</span>
+            <span className="sf-hide-sm">Models</span>
+          </button>
+
+          <div className="sf-subbar-model">
+            <span className="sf-subbar-code">{formatDrawingNo(activeModel.drawingNo)}</span>
+            <h1 className="sf-subbar-title" title={activeModel.title}>
+              {activeModel.title}
+            </h1>
+          </div>
+
+          <div className="sf-stepper" role="group" aria-label="Previous or next model">
             <button
-              key={fmt}
-              className="sf-btn-export"
               type="button"
-              onClick={() => sceneMgrRef.current?.exportModel(fmt, `HyD_${activeModel.id}`)}
+              className="sf-step-btn"
+              onClick={() => stepModel(-1)}
+              title="Previous model"
+              aria-label="Previous model"
             >
-              .{fmt.toUpperCase()}
+              ‹
             </button>
-          ))}
+            <button
+              type="button"
+              className="sf-step-btn"
+              onClick={() => stepModel(1)}
+              title="Next model"
+              aria-label="Next model"
+            >
+              ›
+            </button>
+          </div>
         </div>
-      </div>
 
-      <main
-        className={`sf-workspace${leftSidebarOpen ? '' : ' left-collapsed'}${
-          rightSidebarOpen ? '' : ' right-collapsed'
-        }`}
-      >
-        {(leftSidebarOpen || rightSidebarOpen) && (
-          <div
-            className="sf-drawer-backdrop"
-            onClick={() => {
-              setLeftSidebarOpen(false);
-              setRightSidebarOpen(false);
-            }}
-            aria-hidden="true"
-          />
-        )}
+        <div className="sf-subbar-right">
+          <div className="sf-export-wrap" ref={exportWrapRef}>
+            <button
+              type="button"
+              className={`sf-export-trigger${exportOpen ? ' active' : ''}`}
+              onClick={() => {
+                if (!exportOpen && exportWrapRef.current) {
+                  const rect = exportWrapRef.current.getBoundingClientRect();
+                  setExportPos({
+                    top: Math.round(rect.bottom + 6),
+                    right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+                  });
+                }
+                setExportOpen((prev) => !prev);
+              }}
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+            >
+              <span>{t('Export 3D')}</span>
+              <span className="sf-caret" aria-hidden="true">▾</span>
+            </button>
+          </div>
 
-        <aside className="sf-sidebar-left" aria-hidden={!leftSidebarOpen}>
+          <button
+            type="button"
+            className={`sf-drawer-trigger${rightSidebarOpen ? ' active' : ''}`}
+            onClick={() =>
+              setRightSidebarOpen((prev) => {
+                const next = !prev;
+                if (next && window.innerWidth <= 960) setLeftDrawerOpen(false);
+                return next;
+              })
+            }
+            aria-expanded={rightSidebarOpen}
+            title="Toggle inspector panel"
+          >
+            <span aria-hidden="true">⚙</span>
+            <span className="sf-hide-sm">Panel</span>
+          </button>
+        </div>
+      </header>
+
+      <main className={`sf-workspace${rightSidebarOpen ? '' : ' right-collapsed'}`}>
+        {/* Floating Quick-Switch Catalogue Drawer (overlay — never crushes the 3D canvas) */}
+        <div
+          className={`sf-drawer-backdrop${leftDrawerOpen ? ' visible' : ''}`}
+          onClick={() => setLeftDrawerOpen(false)}
+          aria-hidden="true"
+        />
+        <aside className={`sf-left-drawer${leftDrawerOpen ? ' open' : ''}`} aria-hidden={!leftDrawerOpen}>
           <div className="sf-panel-header">
-            <h2>{t('Street Furniture')}</h2>
-            <div className="sf-panel-header-actions">
+            <div className="sf-panel-title-row">
+              <h2>Switch Model</h2>
               <span className="sf-pill">{filteredModels.length}</span>
-              <button
-                className="sf-panel-collapse-btn"
-                type="button"
-                aria-label="Collapse Models Sidebar"
-                onClick={() => setLeftSidebarOpen(false)}
-              >
-                ‹
-              </button>
             </div>
+            <button
+              className="sf-panel-collapse-btn"
+              type="button"
+              aria-label="Close model switcher"
+              onClick={() => setLeftDrawerOpen(false)}
+            >
+              ×
+            </button>
           </div>
           <div className="sf-search-wrap">
             <input
               type="search"
-              placeholder={t('Search...')}
+              placeholder="Filter by title or drawing no..."
               value={modelSearch}
               onChange={(e) => setModelSearch(e.target.value)}
             />
           </div>
           <div className="sf-model-list">
-            {modelCategories.map((cat) => (
-              <div key={cat}>
-                <div className="sf-cat-group-label">{catLabel(cat)}</div>
-                {filteredModels
-                  .filter((item) => item.category === cat)
-                  .map((m) => (
+            {groupedModels.length > 0 ? (
+              groupedModels.map(([cat, items]) => (
+                <div key={cat} className="sf-cat-section">
+                  <div className="sf-cat-group-label">
+                    <span>{catLabel(cat)}</span>
+                    <span className="sf-cat-count">{items.length}</span>
+                  </div>
+                  {items.map((m) => (
                     <button
                       key={m.id}
                       type="button"
                       className={`sf-model-item${m.id === activeModel.id ? ' active' : ''}`}
                       onClick={() => handleSelectModel(m.id)}
                     >
-                      <span className="sf-model-code">{formatDrawingNo(m.drawingNo)}</span>
                       <span className="sf-model-title">{m.title}</span>
+                      <span className="sf-model-code">{formatDrawingNo(m.drawingNo)}</span>
                     </button>
                   ))}
-              </div>
-            ))}
+                </div>
+              ))
+            ) : (
+              <div className="sf-empty-state">No matching models.</div>
+            )}
+          </div>
+          <div className="sf-drawer-footer">
+            <Link href="/sign-index?tab=streetfurniture" className="sf-drawer-index-link">
+              Browse visual index with previews →
+            </Link>
           </div>
         </aside>
 
+        {/* Full-bleed 3D Viewport */}
         <section className="sf-viewport-wrap">
           <div ref={canvasContainerRef} className="sf-canvas-container" />
 
@@ -446,52 +555,22 @@ export default function StreetFurnitureViewer() {
             </button>
           </div>
 
+          {/* Slim Single-Row Floating Viewport Toolbar */}
           <div className="sf-viewport-toolbar">
-            <div className="sf-toolbar-top-row">
-              <div className="sf-btn-group sf-toolbar-left-group">
+            <div className="sf-btn-group">
+              {['iso', 'front', 'side', 'top'].map((cam) => (
                 <button
-                  className={`sf-vp-btn${leftSidebarOpen ? ' active' : ''}`}
+                  key={cam}
+                  className="sf-vp-btn"
                   type="button"
-                  onClick={() =>
-                    setLeftSidebarOpen((prev) => {
-                      const next = !prev;
-                      if (next && window.innerWidth <= 900) setRightSidebarOpen(false);
-                      return next;
-                    })
-                  }
+                  onClick={() => sceneMgrRef.current?.setCameraPreset(cam)}
                 >
-                  ☰ Models
+                  {cam.charAt(0).toUpperCase() + cam.slice(1)}
                 </button>
-                <span className="sf-toolbar-divider" aria-hidden="true" />
-                {['iso', 'front', 'side', 'top'].map((cam) => (
-                  <button
-                    key={cam}
-                    className="sf-vp-btn"
-                    type="button"
-                    onClick={() => sceneMgrRef.current?.setCameraPreset(cam)}
-                  >
-                    {cam.charAt(0).toUpperCase() + cam.slice(1)}
-                  </button>
-                ))}
-              </div>
-              <div className="sf-btn-group sf-toolbar-specs-group">
-                <button
-                  className={`sf-vp-btn${rightSidebarOpen ? ' active' : ''}`}
-                  type="button"
-                  onClick={() =>
-                    setRightSidebarOpen((prev) => {
-                      const next = !prev;
-                      if (next && window.innerWidth <= 900) setLeftSidebarOpen(false);
-                      return next;
-                    })
-                  }
-                >
-                  ⚙ Specs
-                </button>
-              </div>
+              ))}
             </div>
 
-            <div className="sf-btn-group sf-toolbar-right-group">
+            <div className="sf-btn-group sf-toolbar-tools">
               <button
                 className={`sf-vp-btn${footingsVisible ? ' active' : ''}`}
                 type="button"
@@ -513,7 +592,7 @@ export default function StreetFurnitureViewer() {
                     sceneMgrRef.current?.setRoadsideVisible(next);
                   }}
                 >
-                  HK Roadside
+                  Roadside
                 </button>
               )}
               <button
@@ -536,21 +615,22 @@ export default function StreetFurnitureViewer() {
                   sceneMgrRef.current?.setWireframe(next);
                 }}
               >
-                Wireframe
+                Wire
               </button>
-              <button
-                className={`sf-vp-btn${hiddenCount > 0 ? ' has-hidden' : ''}`}
-                type="button"
-                disabled={hiddenCount === 0}
-                onClick={() => {
-                  sceneMgrRef.current?.showAllElements();
-                  contextOpenRef.current = false;
-                  setContextMenu(null);
-                }}
-              >
-                {hiddenCount > 0 ? `Show All (${hiddenCount})` : 'Show All'}
-              </button>
-              <label className="sf-toolbar-slider-wrap">
+              {hiddenCount > 0 && (
+                <button
+                  className="sf-vp-btn has-hidden"
+                  type="button"
+                  onClick={() => {
+                    sceneMgrRef.current?.showAllElements();
+                    contextOpenRef.current = false;
+                    setContextMenu(null);
+                  }}
+                >
+                  {`Unhide (${hiddenCount})`}
+                </button>
+              )}
+              <label className="sf-toolbar-slider-wrap" title="Concrete opacity (X-ray)">
                 <span>Concrete</span>
                 <input
                   className="sf-toolbar-slider"
@@ -570,14 +650,11 @@ export default function StreetFurnitureViewer() {
             </div>
           </div>
 
+          {/* Minimal Bottom Status Pill — no duplicated title/code */}
           <div className="sf-viewport-hud">
-            <div className="sf-hud-left">
-              <span className="sf-hud-code">{formatDrawingNo(activeModel.drawingNo)}</span>
-              <strong className="sf-hud-title">{activeModel.title}</strong>
-              <span className="sf-hud-summary">{hudState.summary}</span>
-            </div>
+            <span className="sf-hud-summary">{hudState.summary}</span>
             <div className="sf-hud-right">
-              <div className="sf-dim-chip">{hudState.dims}</div>
+              <span className="sf-dim-chip">{hudState.dims}</span>
               <a
                 className="sf-pdf-link"
                 href={activeModel.pdfUrl}
@@ -590,127 +667,223 @@ export default function StreetFurnitureViewer() {
           </div>
         </section>
 
+        {/* Clean Tabbed Inspector — Progressive Disclosure (Configure vs Specs) */}
         <aside className="sf-sidebar-right" aria-hidden={!rightSidebarOpen}>
-          <div className="sf-panel-header">
-            <h2>{t('Parameters & Specs')}</h2>
-            <div className="sf-panel-header-actions">
-              <button className="sf-btn-text" type="button" onClick={resetParams}>
-                {t('Reset')}
+          <div className="sf-inspector-tabs-bar">
+            <div className="sf-segmented" role="tablist" aria-label="Inspector sections">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'controls'}
+                className={`sf-seg-btn${inspectorTab === 'controls' ? ' active' : ''}`}
+                onClick={() => setInspectorTab('controls')}
+              >
+                Configure
               </button>
               <button
-                className="sf-panel-collapse-btn"
                 type="button"
-                aria-label="Collapse Parameters Sidebar"
-                onClick={() => setRightSidebarOpen(false)}
+                role="tab"
+                aria-selected={inspectorTab === 'specs'}
+                className={`sf-seg-btn${inspectorTab === 'specs' ? ' active' : ''}`}
+                onClick={() => setInspectorTab('specs')}
               >
-                ›
+                Specs
               </button>
             </div>
+            <button
+              className="sf-panel-collapse-btn"
+              type="button"
+              aria-label="Collapse inspector panel"
+              onClick={() => setRightSidebarOpen(false)}
+            >
+              ×
+            </button>
           </div>
-          <div className="sf-inspector-scroll">
-            <p className="sf-model-desc">{activeModel.description}</p>
-            <div className="sf-param-controls">
-              {activeModel.params.map((p) => {
-                if (p.showWhen && !p.showWhen(activeParams)) return null;
-                const val = activeParams[p.key] ?? p.default;
-                if (p.type === 'range') {
-                  return (
-                    <div key={p.key} className="sf-param-field">
-                      <div className="sf-param-label-row">
-                        <label>{p.label}</label>
-                        <span className="sf-param-value">{`${val}${p.unit ? ` ${p.unit}` : ''}`}</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={p.min}
-                        max={p.max}
-                        step={p.step}
-                        value={val}
-                        onChange={(e) => updateParam(p.key, Number(e.target.value))}
-                      />
-                    </div>
-                  );
-                }
-                if (p.type === 'select') {
-                  const visibleOptions = p.options.filter(
-                    (opt) => !opt.showWhen || opt.showWhen(activeParams)
-                  );
-                  const effectiveVal = visibleOptions.some(
-                    (opt) => String(opt.value) === String(val)
-                  )
-                    ? val
-                    : visibleOptions[0]?.value ?? val;
-                  return (
-                    <div key={p.key} className="sf-param-field">
-                      <div className="sf-param-label-row">
-                        <label>{p.label}</label>
-                      </div>
-                      <select
-                        value={String(effectiveVal)}
-                        onChange={(e) => updateParam(p.key, e.target.value)}
-                      >
-                        {visibleOptions.map((opt) => (
-                          <option key={String(opt.value)} value={String(opt.value)}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                }
-                if (p.type === 'toggle') {
-                  return (
-                    <div key={p.key} className="sf-param-field">
-                      <label className="sf-toggle-row">
-                        <span>{p.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(val)}
-                          onChange={(e) => updateParam(p.key, e.target.checked)}
-                        />
-                      </label>
-                    </div>
-                  );
-                }
-                return (
-                  <div key={p.key} className="sf-param-field">
-                    <div className="sf-param-label-row">
-                      <label>{p.label}</label>
-                    </div>
-                    <input
-                      type="text"
-                      value={String(val)}
-                      onChange={(e) => updateParam(p.key, e.target.value)}
-                    />
-                  </div>
-                );
-              })}
-            </div>
 
-            <div className="sf-spec-card">
-              <h3>HyD Standard Specification</h3>
-              <dl className="sf-spec-list">
-                <div>
-                  <dt>Steel / Structure</dt>
-                  <dd>{activeModel.specs.steel}</dd>
+          <div className="sf-inspector-scroll">
+            {inspectorTab === 'controls' ? (
+              <div className="sf-controls-pane">
+                {visibleParams.length > 0 ? (
+                  <div className="sf-param-controls">
+                    {visibleParams.map((p) => {
+                      const val = activeParams[p.key] ?? p.default;
+                      if (p.type === 'range') {
+                        return (
+                          <div key={p.key} className="sf-param-field">
+                            <div className="sf-param-label-row">
+                              <label>{p.label}</label>
+                              <span className="sf-param-value">{`${val}${p.unit ? ` ${p.unit}` : ''}`}</span>
+                            </div>
+                            <input
+                              type="range"
+                              className="sf-param-range"
+                              min={p.min}
+                              max={p.max}
+                              step={p.step}
+                              value={val}
+                              onChange={(e) => updateParam(p.key, Number(e.target.value))}
+                            />
+                          </div>
+                        );
+                      }
+                      if (p.type === 'select') {
+                        const visibleOptions = p.options.filter(
+                          (opt) => !opt.showWhen || opt.showWhen(activeParams)
+                        );
+                        const effectiveVal = visibleOptions.some(
+                          (opt) => String(opt.value) === String(val)
+                        )
+                          ? val
+                          : visibleOptions[0]?.value ?? val;
+                        return (
+                          <div key={p.key} className="sf-param-field">
+                            <label className="sf-param-label">{p.label}</label>
+                            <select
+                              value={String(effectiveVal)}
+                              onChange={(e) => updateParam(p.key, e.target.value)}
+                            >
+                              {visibleOptions.map((opt) => (
+                                <option key={String(opt.value)} value={String(opt.value)}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      }
+                      if (p.type === 'toggle') {
+                        const checked = Boolean(val);
+                        return (
+                          <label key={p.key} className="sf-toggle-row">
+                            <span className="sf-toggle-label">{p.label}</span>
+                            <input
+                              type="checkbox"
+                              className="sf-switch-input"
+                              checked={checked}
+                              onChange={(e) => updateParam(p.key, e.target.checked)}
+                            />
+                            <span className={`sf-switch${checked ? ' on' : ''}`} aria-hidden="true" />
+                          </label>
+                        );
+                      }
+                      return (
+                        <div key={p.key} className="sf-param-field">
+                          <label className="sf-param-label">{p.label}</label>
+                          <input
+                            type="text"
+                            value={String(val)}
+                            onChange={(e) => updateParam(p.key, e.target.value)}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="sf-empty-state">No configurable options for this model.</div>
+                )}
+
+                {hasNonDefaultParams && (
+                  <button className="sf-reset-btn" type="button" onClick={resetParams}>
+                    Reset to defaults
+                  </button>
+                )}
+
+                <div className="sf-tip-line">
+                  Tip: Click any part for dims &amp; material, right-click to hide.
                 </div>
-                <div>
-                  <dt>Concrete / Footing</dt>
-                  <dd>{activeModel.specs.concrete}</dd>
-                </div>
-                <div>
-                  <dt>Surface Finish</dt>
-                  <dd>{activeModel.specs.finish}</dd>
-                </div>
-                <div>
-                  <dt>Design Notes</dt>
-                  <dd>{activeModel.specs.notes}</dd>
-                </div>
-              </dl>
-            </div>
+              </div>
+            ) : (
+              <div className="sf-specs-pane">
+                {activeModel.category && (
+                  <div className="sf-spec-meta-row">
+                    <span className="sf-spec-cat-pill">{catLabel(activeModel.category)}</span>
+                    <span className="sf-spec-code-muted">{formatDrawingNo(activeModel.drawingNo)}</span>
+                  </div>
+                )}
+
+                <dl className="sf-spec-list">
+                  {activeModel.specs?.steel && (
+                    <div className="sf-spec-item">
+                      <dt>Steel / Structure</dt>
+                      <dd>{activeModel.specs.steel}</dd>
+                    </div>
+                  )}
+                  {activeModel.specs?.concrete && (
+                    <div className="sf-spec-item">
+                      <dt>Concrete / Footing</dt>
+                      <dd>{activeModel.specs.concrete}</dd>
+                    </div>
+                  )}
+                  {activeModel.specs?.finish && (
+                    <div className="sf-spec-item">
+                      <dt>Finish</dt>
+                      <dd>{activeModel.specs.finish}</dd>
+                    </div>
+                  )}
+                  {activeModel.specs?.notes && (
+                    <div className="sf-spec-item">
+                      <dt>Notes</dt>
+                      <dd>{activeModel.specs.notes}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                {activeDrawingLinks.length > 0 && (
+                  <div className="sf-spec-refs">
+                    <div className="sf-spec-refs-title">HyD Drawings</div>
+                    <div className="sf-spec-ref-chips">
+                      {activeDrawingLinks.map((lnk) => (
+                        <a
+                          key={lnk.url}
+                          href={lnk.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="sf-ref-chip"
+                        >
+                          {lnk.label} ↗
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </aside>
       </main>
+
+      {exportOpen && (
+        <div
+          ref={exportMenuRef}
+          className="sf-export-menu"
+          role="menu"
+          style={{ top: `${exportPos.top}px`, right: `${exportPos.right}px` }}
+        >
+          {['glb', 'gltf', 'obj', 'stl'].map((fmt) => (
+            <button
+              key={fmt}
+              type="button"
+              role="menuitem"
+              className="sf-export-item"
+              onClick={() => {
+                sceneMgrRef.current?.exportModel(fmt, `HyD_${activeModel.id}`);
+                setExportOpen(false);
+              }}
+            >
+              <span className="sf-export-ext">.{fmt.toUpperCase()}</span>
+              <span className="sf-export-hint">
+                {fmt === 'glb'
+                  ? 'Recommended'
+                  : fmt === 'gltf'
+                    ? 'JSON scene'
+                    : fmt === 'obj'
+                      ? 'Mesh'
+                      : '3D print'}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
