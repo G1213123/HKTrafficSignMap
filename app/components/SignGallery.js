@@ -550,14 +550,13 @@ export default function SignGallery() {
           </button>
         </div>
         <div className="gallery-controls">
-
-          <div className="gallery-controls-group">
+          <div className="gallery-controls-group gallery-search-group">
             <input
               type="text"
+              className="gallery-input gallery-search-input"
               placeholder={t('Search...')}
               value={searchQuery}
               onChange={handleSearch}
-              style={{ padding: '0.4rem', borderRadius: '4px', border: '1px solid #ccc' }}
             />
           </div>
 
@@ -565,16 +564,17 @@ export default function SignGallery() {
             <input
               name="signNumber"
               type="text"
+              className="gallery-input gallery-goto-input"
               placeholder={t('Go to #')}
-              style={{ width: '80px', padding: '0.4rem', borderRadius: '4px', border: '1px solid #ccc' }}
             />
-            <button type="submit" className="btn btn-primary" style={{ padding: '0.4rem 0.8rem' }}>{t('Go')}</button>
+            <button type="submit" className="btn btn-primary gallery-btn">{t('Go')}</button>
           </form>
 
-          <div className="gallery-controls-group hide-on-mobile">
+          <div className="gallery-controls-group gallery-size-group hide-on-mobile">
             <label htmlFor="grid-size-slider">{t('Size:')}</label>
             <input
               id="grid-size-slider"
+              className="gallery-range"
               type="range"
               min="100"
               max="400"
@@ -583,7 +583,7 @@ export default function SignGallery() {
             />
           </div>
 
-          <button onClick={openRandomSign} className="btn btn-primary hide-on-mobile">
+          <button onClick={openRandomSign} className="btn btn-primary gallery-btn hide-on-mobile">
             {t('Shuffle 🔀')}
           </button>
         </div>

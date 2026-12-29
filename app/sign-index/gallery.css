@@ -7,11 +7,6 @@
 }
 
 /* Add horizontal padding so content inside the header isn't flush to edges */
-.gallery-header {
-  padding-left: 1rem;
-  padding-right: 1rem;
-  border-radius: 8px;
-}
 
 .gallery-container {
   display: flex;
@@ -91,44 +86,120 @@
 }
 
 
-/* Gallery Header */
+/* Gallery Header — clean single-row toolbar on desktop, balanced wrap on narrow viewports */
 .gallery-header {
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
+  flex-wrap: nowrap;
+  gap: 0.75rem 1rem;
   position: sticky;
   top: 71px;
   /* Fallback top offset based on navbar */
   z-index: 900;
   background-color: var(--background);
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--card-border);
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
 }
 
 .gallery-controls {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  margin-left: 1rem;
-  margin-right: 1rem;
+  justify-content: flex-end;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.55rem;
 }
 
 .gallery-controls-group {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.gallery-search-group {
+  flex: 1 1 150px;
+  max-width: 280px;
+  min-width: 110px;
+}
+
+.gallery-input {
+  height: 34px;
+  padding: 0 0.65rem;
+  font-size: 0.875rem;
+  border-radius: 6px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  color: var(--foreground);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gallery-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(1, 120, 247, 0.15);
+}
+
+.gallery-search-input {
+  width: 100%;
+}
+
+.gallery-goto-input {
+  width: 72px;
+}
+
+.gallery-btn {
+  height: 34px;
+  padding: 0 0.7rem;
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gallery-size-group {
+  gap: 0.4rem;
+}
+
+.gallery-range {
+  width: 82px;
+  cursor: pointer;
 }
 
 .gallery-controls label {
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .gallery-controls input[type="range"] {
   cursor: pointer;
+}
+
+@media (max-width: 1080px) {
+  .gallery-header {
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .view-tabs {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .gallery-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .gallery-search-group {
+    max-width: none;
+  }
 }
 
 /* Responsive: Hide sidebar on small screens & adjust header */
@@ -177,6 +248,10 @@
     top: 71px;
     margin-bottom: 1rem;
     position: sticky;
+  }
+
+  .view-tabs {
+    flex-wrap: wrap;
   }
 
   .gallery-controls {
@@ -231,32 +306,33 @@
 /* Tabs for switching gallery views */
 .view-tabs {
   display: flex;
-  gap: 0.5rem;
-  justify-content: center;
-  margin-left: 1rem;
-  margin-right: 1rem;
-}
-
-.view-tabs {
-  margin-right: auto;
-  /* push other controls to the right */
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
 }
 
 .view-tab {
-  padding: 0.4rem 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 34px;
+  padding: 0 0.65rem;
   background: transparent;
   border: 1px solid var(--card-border);
   color: var(--foreground);
   border-radius: 6px;
   cursor: pointer;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
 
 .view-tab.active {
   background: var(--card-bg);
   border-color: var(--primary);
   color: var(--primary);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
 /* Count badge inside the tab */
@@ -264,16 +340,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: 0.5rem;
-  min-width: 1.6rem;
-  height: 1.6rem;
-  padding: 0 0.5rem;
+  min-width: 1.35rem;
+  height: 1.3rem;
+  padding: 0 0.4rem;
   border-radius: 999px;
   background: var(--card-bg);
   color: var(--foreground);
   border: 1px solid var(--card-border);
   font-weight: 700;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
+  line-height: 1;
 }
 
 .view-tab.active .tab-count {
