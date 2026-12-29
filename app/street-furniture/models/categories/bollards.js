@@ -934,16 +934,20 @@ export const BOLLARD_MODELS = [
           dimsMm: '108 × 76 × 110 mm',
         });
 
-        // Section B-B convex hexagonal rings lofted from slender bottom to broad wide top (CL0058 ELEVATION)
+        // Section B-B convex hexagonal rings matching CL0058 ELEVATION:
+        // Nearly vertical upper body (~y=560..975), then smooth sweeping inward curve into slender stem/footing (~y=205..560)!
         // [y, fx (flat front half-width), vx (outer V-tip half-width), hz (front/rear half-depth)]
         const rings = [
-          [210,  58,  92, 82],
-          [245,  72, 114, 90],
-          [350,  94, 152, 92],
-          [540, 122, 192, 92],
-          [740, 146, 222, 92],
-          [910, 158, 236, 92],
-          [975, 160, 238, 92],
+          [205,  58,  84, 82],
+          [225,  66,  96, 89],
+          [265,  84, 122, 92],
+          [325, 108, 156, 92],
+          [400, 130, 188, 92],
+          [480, 145, 208, 92],
+          [560, 153, 218, 92],
+          [700, 157, 222, 92],
+          [850, 160, 225, 92],
+          [975, 162, 227, 92],
         ];
         // Build ring vertices in CCW order looking from +Y (6 corners of convex hexagon)
         const hexVertsAt = ([y, fx, vx, hz]) => [
@@ -955,8 +959,8 @@ export const BOLLARD_MODELS = [
           [-vx, y,   0], // 5 outer-left
         ];
         // Arched roof crown height per corner (center rises to y=1010, outer shoulders at 975)
-        const topCrownAt = (x, z) => {
-          const t = Math.min(1, Math.abs(x) / 238);
+        const topCrownAt = (x) => {
+          const t = Math.min(1, Math.abs(x) / 227);
           return 1010 - 35 * t * t;
         };
 
@@ -987,9 +991,7 @@ export const BOLLARD_MODELS = [
         // Gently arched crowned top roof from top ring edges up to ridge line (x=0 -> 1010)
         const topV = hexVertsAt(rings[rings.length - 1]);
         const topCenter = [0, 1010, 0];
-        // Raise intermediate front/rear top corners slightly along the arch curve
-        const topCrowned = topV.map(([x, , z]) => [x, topCrownAt(x, z), z]);
-        // Small vertical skirt from 975 to topCrowned so roof matches front-view curved crown cleanly
+        const topCrowned = topV.map(([x, , z]) => [x, topCrownAt(x), z]);
         for (let i = 0; i < 6; i++) {
           const j = (i + 1) % 6;
           pushQuad(topV[i], topV[j], topCrowned[j], topCrowned[i]);
@@ -1001,38 +1003,27 @@ export const BOLLARD_MODELS = [
         loftGeo.computeVertexNormals();
         addMesh(group, loftGeo, bodyMat, {
           name: 'onrtb_hex_body',
-          label: 'O-NRTB Tapered Convex Hexagonal Body (H 2313 / CL0058)',
-          dimsMm: '184 (bot) → 476 (top) W × 184 D × 1010 mm H',
+          label: 'O-NRTB Convex Hexagonal Body (H 2313 / CL0058)',
+          dimsMm: '168 (neck) → 454 (upper) W × 184 D × 1010 mm H',
           materialName: 'Flexible Rotationally Moulded Polymer (H 2314)',
         });
 
-        // Front & Rear Tapered Fluorescent Yellow Conspicuity Panels (≥150,000 mm² each)
-        // Follows exact slender-bottom -> wide-top front flat taper, leaving crisp black rim margin!
+        // Front & Rear Fluorescent Yellow Conspicuity Panels (≥150,000 mm² each)
+        // Follows exact straight-vertical upper flanks + smooth sweeping curve into bottom waist!
         const fPanelShape = new THREE.Shape();
-        const fpBotY = 235;
-        const fpTopY = 955;
-        const fxAt = (y) => {
-          for (let i = 0; i < rings.length - 1; i++) {
-            const [y0, f0] = rings[i];
-            const [y1, f1] = rings[i + 1];
-            if (y >= y0 && y <= y1) return f0 + ((f1 - f0) * (y - y0)) / (y1 - y0);
-          }
-          return rings[rings.length - 1][1];
-        };
-        const fpPts = [
-          [-(fxAt(fpBotY) - 10), fpBotY],
-          [  fxAt(fpBotY) - 10,  fpBotY],
-          [  fxAt(350) - 14,     350],
-          [  fxAt(540) - 14,     540],
-          [  fxAt(740) - 14,     740],
-          [  fxAt(fpTopY) - 14,  fpTopY],
-          [-(fxAt(fpTopY) - 14), fpTopY],
-          [-(fxAt(740) - 14),    740],
-          [-(fxAt(540) - 14),    540],
-          [-(fxAt(350) - 14),    350],
-        ];
-        fPanelShape.moveTo(fpPts[0][0], fpPts[0][1]);
-        for (let i = 1; i < fpPts.length; i++) fPanelShape.lineTo(fpPts[i][0], fpPts[i][1]);
+        const fpInset = 13;
+        const fpRight = [];
+        for (let i = 1; i < rings.length - 1; i++) {
+          fpRight.push([rings[i][1] - fpInset, rings[i][0]]);
+        }
+        fpRight.push([rings[rings.length - 1][1] - fpInset, 955]);
+        fPanelShape.moveTo(-fpRight[0][0], fpRight[0][1]);
+        for (let i = 0; i < fpRight.length; i++) {
+          fPanelShape.lineTo(fpRight[i][0], fpRight[i][1]);
+        }
+        for (let i = fpRight.length - 1; i >= 0; i--) {
+          fPanelShape.lineTo(-fpRight[i][0], fpRight[i][1]);
+        }
         fPanelShape.closePath();
         const fPanelGeo = new THREE.ExtrudeGeometry(fPanelShape, { depth: 3.5, bevelEnabled: false });
         fPanelGeo.scale(mm(1), mm(1), mm(1));
@@ -1042,7 +1033,7 @@ export const BOLLARD_MODELS = [
             z: mm(side * 92.2 - (side === -1 ? 3.5 : 0)),
             name: 'front_conspicuity_panel',
             label: 'Front/Rear Conspicuity Panel (≥150,000 mm²)',
-            dimsMm: 'Tapered 116–292 W × 720 mm H (Class R3B-UK)',
+            dimsMm: 'Vertical upper 298 W, curved lower · 730 mm H',
             materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
           });
           // Circular Ø300 mm sign roundel seated plumb on front/rear flat face
@@ -1064,7 +1055,8 @@ export const BOLLARD_MODELS = [
           });
         }
 
-        // 4 × Tapered Convex V-Shape Side Conspicuity Panels (2 left + 2 right, ≥40,000 mm² each, flush on angled facets!)
+        // 4 × Curved-Lower / Vertical-Upper Convex V-Shape Side Conspicuity Panels (flush on angled facets!)
+        // Use averaged facet normal per ring so panel strips join seamlessly without hairline seam ticks
         const sidePanelsPos = [];
         const facetPairs = [
           [1, 2], // front-right
@@ -1076,37 +1068,40 @@ export const BOLLARD_MODELS = [
           sidePanelsPos.push(mm(a[0]), mm(a[1]), mm(a[2]), mm(b[0]), mm(b[1]), mm(b[2]), mm(c[0]), mm(c[1]), mm(c[2]));
         };
         const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-        const facetOffset = (p0, p1, p2, distMm) => {
+        const facetNormal = (p0, p1, p2) => {
           const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
           const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
           let nx = uy * vz - uz * vy;
           let ny = uz * vx - ux * vz;
           let nz = ux * vy - uy * vx;
           const len = Math.hypot(nx, ny, nz) || 1;
-          nx /= len; ny /= len; nz /= len;
-          return [nx * distMm, ny * distMm, nz * distMm];
+          return [nx / len, ny / len, nz / len];
         };
 
         for (const [ia, ib] of facetPairs) {
-          for (let r = 1; r < rings.length - 1; r++) {
-            const v0 = hexVertsAt(rings[r]);
-            const v1 = hexVertsAt(rings[r + 1]);
-            const y0 = r === 1 ? 265 : rings[r][0];
-            const y1 = r === rings.length - 2 ? 955 : rings[r + 1][0];
-            const tY0 = (y0 - rings[r][0]) / (rings[r + 1][0] - rings[r][0]);
-            const tY1 = (y1 - rings[r][0]) / (rings[r + 1][0] - rings[r][0]);
-            const a0 = lerp3(v0[ia], v1[ia], tY0);
-            const b0 = lerp3(v0[ib], v1[ib], tY0);
-            const a1 = lerp3(v0[ia], v1[ia], tY1);
-            const b1 = lerp3(v0[ib], v1[ib], tY1);
-            // Inset 12%..88% along facet width so clean black edges border each yellow strip
-            const off = facetOffset(a0, b0, b1, 2.5);
-            const p00 = lerp3(a0, b0, 0.14).map((val, k) => val + off[k]);
-            const p10 = lerp3(a0, b0, 0.86).map((val, k) => val + off[k]);
-            const p11 = lerp3(a1, b1, 0.86).map((val, k) => val + off[k]);
-            const p01 = lerp3(a1, b1, 0.14).map((val, k) => val + off[k]);
-            pushSTri(p00, p10, p11);
-            pushSTri(p00, p11, p01);
+          const stripRows = [];
+          for (let r = 2; r < rings.length; r++) {
+            const v = hexVertsAt(rings[r]);
+            const yUse = r === rings.length - 1 ? 955 : rings[r][0];
+            let a = v[ia];
+            let b = v[ib];
+            if (r === rings.length - 1) {
+              const vp = hexVertsAt(rings[r - 1]);
+              const tTop = (955 - rings[r - 1][0]) / (rings[r][0] - rings[r - 1][0]);
+              a = lerp3(vp[ia], v[ia], tTop);
+              b = lerp3(vp[ib], v[ib], tTop);
+            }
+            const refPrev = r < rings.length - 1 ? hexVertsAt(rings[r + 1])[ib] : hexVertsAt(rings[r - 1])[ib];
+            const n = r < rings.length - 1 ? facetNormal(a, b, refPrev) : facetNormal(a, refPrev, b);
+            const pL = lerp3(a, b, 0.14).map((val, k) => val + n[k] * 2.5);
+            const pR = lerp3(a, b, 0.86).map((val, k) => val + n[k] * 2.5);
+            stripRows.push([pL, pR]);
+          }
+          for (let s = 0; s < stripRows.length - 1; s++) {
+            const [l0, r0] = stripRows[s];
+            const [l1, r1] = stripRows[s + 1];
+            pushSTri(l0, r0, r1);
+            pushSTri(l0, r1, l1);
           }
         }
         const sidePanelGeo = new THREE.BufferGeometry();
@@ -1114,8 +1109,8 @@ export const BOLLARD_MODELS = [
         sidePanelGeo.computeVertexNormals();
         addMesh(group, sidePanelGeo, mats.fluorescentYellow, {
           name: 'side_conspicuity_panel',
-          label: 'O-NRTB Tapered Convex Side Panels (≥40,000 mm², 4 No.)',
-          dimsMm: '4 × Tapered Facets · 265–955 mm H',
+          label: 'O-NRTB Convex V-Facet Side Panels (≥40,000 mm², 4 No.)',
+          dimsMm: '4 × Vertical-Upper / Curved-Lower Facets · 265–955 mm H',
           materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
         });
       }
@@ -1123,7 +1118,7 @@ export const BOLLARD_MODELS = [
       const typeLabel = isOmni ? 'H 2313 O-NRTB (6-panel 360°)' : 'H 2312 NRTB (Paddle)';
       return {
         group,
-        dimensionsMm: { length: isOmni ? 476 : 380, width: 400, height: 1310 },
+        dimensionsMm: { length: isOmni ? 454 : 380, width: 400, height: 1310 },
         summary: `${typeLabel} · Ø300 Keep ${params.direction === 'left' ? 'Left' : 'Right'} · Grade 20/20 plinth + 4 pads`,
       };
     },
