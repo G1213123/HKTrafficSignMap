@@ -934,16 +934,17 @@ export const BOLLARD_MODELS = [
           dimsMm: '108 × 76 × 110 mm',
         });
 
-        // Section B-B convex hexagonal rings matching CL0058 ELEVATION:
-        // Nearly vertical upper body (~y=560..975), then smooth sweeping inward curve into slender stem/footing (~y=205..560)!
+        // Section B-B convex hexagonal rings matching CL0058 ELEVATION & SIDE ELEVATION:
+        // Vertical upper body (~y=560..975, keeps Ø300 roundel plumb), then smooth synchronized curve
+        // in BOTH Front width (fx, vx) AND Side depth (hz) into the slender stub stem/footing (~y=205..560)!
         // [y, fx (flat front half-width), vx (outer V-tip half-width), hz (front/rear half-depth)]
         const rings = [
-          [205,  58,  84, 82],
-          [225,  66,  96, 89],
-          [265,  84, 122, 92],
-          [325, 108, 156, 92],
-          [400, 130, 188, 92],
-          [480, 145, 208, 92],
+          [205,  58,  84, 39],
+          [225,  66,  96, 43],
+          [265,  84, 122, 51],
+          [325, 108, 156, 63],
+          [400, 130, 188, 76],
+          [480, 145, 208, 86],
           [560, 153, 218, 92],
           [700, 157, 222, 92],
           [850, 160, 225, 92],
@@ -1004,39 +1005,69 @@ export const BOLLARD_MODELS = [
         addMesh(group, loftGeo, bodyMat, {
           name: 'onrtb_hex_body',
           label: 'O-NRTB Convex Hexagonal Body (H 2313 / CL0058)',
-          dimsMm: '168 (neck) → 454 (upper) W × 184 D × 1010 mm H',
+          dimsMm: '168×78 (neck) → 454×184 (upper) × 1010 mm H',
           materialName: 'Flexible Rotationally Moulded Polymer (H 2314)',
         });
 
-        // Front & Rear Fluorescent Yellow Conspicuity Panels (≥150,000 mm² each)
-        // Follows exact straight-vertical upper flanks + smooth sweeping curve into bottom waist!
-        const fPanelShape = new THREE.Shape();
-        const fpInset = 13;
-        const fpRight = [];
-        for (let i = 1; i < rings.length - 1; i++) {
-          fpRight.push([rings[i][1] - fpInset, rings[i][0]]);
-        }
-        fpRight.push([rings[rings.length - 1][1] - fpInset, 955]);
-        fPanelShape.moveTo(-fpRight[0][0], fpRight[0][1]);
-        for (let i = 0; i < fpRight.length; i++) {
-          fPanelShape.lineTo(fpRight[i][0], fpRight[i][1]);
-        }
-        for (let i = fpRight.length - 1; i >= 0; i--) {
-          fPanelShape.lineTo(-fpRight[i][0], fpRight[i][1]);
-        }
-        fPanelShape.closePath();
-        const fPanelGeo = new THREE.ExtrudeGeometry(fPanelShape, { depth: 3.5, bevelEnabled: false });
-        fPanelGeo.scale(mm(1), mm(1), mm(1));
+        // Shared smooth 3D loft strip builder for all 6 conspicuity panels (2 front/rear + 4 angled V-facets)
+        // Guarantees every panel hugs the exact curved 3D shell in BOTH Front & Side views with zero air gap!
+        const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        const facetNormal = (p0, p1, p2) => {
+          const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+          const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+          let nx = uy * vz - uz * vy;
+          let ny = uz * vx - ux * vz;
+          let nz = ux * vy - uy * vx;
+          const len = Math.hypot(nx, ny, nz) || 1;
+          return [nx / len, ny / len, nz / len];
+        };
+        const buildFacetPanels = (pairs, startRingIdx, topCapY, uInsetMin, uInsetMax, offMm) => {
+          const positions = [];
+          const pushPTri = (a, b, c) => {
+            positions.push(mm(a[0]), mm(a[1]), mm(a[2]), mm(b[0]), mm(b[1]), mm(b[2]), mm(c[0]), mm(c[1]), mm(c[2]));
+          };
+          for (const [ia, ib] of pairs) {
+            const rows = [];
+            for (let r = startRingIdx; r < rings.length; r++) {
+              const v = hexVertsAt(rings[r]);
+              let a = v[ia];
+              let b = v[ib];
+              if (r === rings.length - 1) {
+                const vp = hexVertsAt(rings[r - 1]);
+                const tTop = (topCapY - rings[r - 1][0]) / (rings[r][0] - rings[r - 1][0]);
+                a = lerp3(vp[ia], v[ia], tTop);
+                b = lerp3(vp[ib], v[ib], tTop);
+              }
+              const refP = r < rings.length - 1 ? hexVertsAt(rings[r + 1])[ib] : hexVertsAt(rings[r - 1])[ib];
+              const n = r < rings.length - 1 ? facetNormal(a, b, refP) : facetNormal(a, refP, b);
+              const pL = lerp3(a, b, uInsetMin).map((val, k) => val + n[k] * offMm);
+              const pR = lerp3(a, b, uInsetMax).map((val, k) => val + n[k] * offMm);
+              rows.push([pL, pR]);
+            }
+            for (let s = 0; s < rows.length - 1; s++) {
+              const [l0, r0] = rows[s];
+              const [l1, r1] = rows[s + 1];
+              pushPTri(l0, r0, r1);
+              pushPTri(l0, r1, l1);
+            }
+          }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          g.computeVertexNormals();
+          return g;
+        };
 
+        // Front & Rear Fluorescent Yellow Conspicuity Panels (≥150,000 mm² each — hugs curved lower depth too!)
+        const frontPanelGeo = buildFacetPanels([[0, 1], [3, 4]], 1, 955, 0.05, 0.95, 2.5);
+        addMesh(group, frontPanelGeo, mats.fluorescentYellow, {
+          name: 'front_conspicuity_panel',
+          label: 'Front/Rear Conspicuity Panel (≥150,000 mm²)',
+          dimsMm: 'Vertical upper 298 W, curved lower in X & Z · 730 mm H',
+          materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
+        });
+
+        // Circular Ø300 mm sign roundels seated plumb on vertical upper front/rear flat faces (y=660..960)
         for (const side of [-1, 1]) {
-          addMesh(group, fPanelGeo, mats.fluorescentYellow, {
-            z: mm(side * 92.2 - (side === -1 ? 3.5 : 0)),
-            name: 'front_conspicuity_panel',
-            label: 'Front/Rear Conspicuity Panel (≥150,000 mm²)',
-            dimsMm: 'Vertical upper 298 W, curved lower · 730 mm H',
-            materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
-          });
-          // Circular Ø300 mm sign roundel seated plumb on front/rear flat face
           createCylMm(group, 155, 155, 8, bodyMat, {
             y: mm(signCenterY),
             z: mm(side * 96),
@@ -1055,58 +1086,8 @@ export const BOLLARD_MODELS = [
           });
         }
 
-        // 4 × Curved-Lower / Vertical-Upper Convex V-Shape Side Conspicuity Panels (flush on angled facets!)
-        // Use averaged facet normal per ring so panel strips join seamlessly without hairline seam ticks
-        const sidePanelsPos = [];
-        const facetPairs = [
-          [1, 2], // front-right
-          [2, 3], // rear-right
-          [4, 5], // rear-left
-          [5, 0], // front-left
-        ];
-        const pushSTri = (a, b, c) => {
-          sidePanelsPos.push(mm(a[0]), mm(a[1]), mm(a[2]), mm(b[0]), mm(b[1]), mm(b[2]), mm(c[0]), mm(c[1]), mm(c[2]));
-        };
-        const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-        const facetNormal = (p0, p1, p2) => {
-          const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
-          const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
-          let nx = uy * vz - uz * vy;
-          let ny = uz * vx - ux * vz;
-          let nz = ux * vy - uy * vx;
-          const len = Math.hypot(nx, ny, nz) || 1;
-          return [nx / len, ny / len, nz / len];
-        };
-
-        for (const [ia, ib] of facetPairs) {
-          const stripRows = [];
-          for (let r = 2; r < rings.length; r++) {
-            const v = hexVertsAt(rings[r]);
-            const yUse = r === rings.length - 1 ? 955 : rings[r][0];
-            let a = v[ia];
-            let b = v[ib];
-            if (r === rings.length - 1) {
-              const vp = hexVertsAt(rings[r - 1]);
-              const tTop = (955 - rings[r - 1][0]) / (rings[r][0] - rings[r - 1][0]);
-              a = lerp3(vp[ia], v[ia], tTop);
-              b = lerp3(vp[ib], v[ib], tTop);
-            }
-            const refPrev = r < rings.length - 1 ? hexVertsAt(rings[r + 1])[ib] : hexVertsAt(rings[r - 1])[ib];
-            const n = r < rings.length - 1 ? facetNormal(a, b, refPrev) : facetNormal(a, refPrev, b);
-            const pL = lerp3(a, b, 0.14).map((val, k) => val + n[k] * 2.5);
-            const pR = lerp3(a, b, 0.86).map((val, k) => val + n[k] * 2.5);
-            stripRows.push([pL, pR]);
-          }
-          for (let s = 0; s < stripRows.length - 1; s++) {
-            const [l0, r0] = stripRows[s];
-            const [l1, r1] = stripRows[s + 1];
-            pushSTri(l0, r0, r1);
-            pushSTri(l0, r1, l1);
-          }
-        }
-        const sidePanelGeo = new THREE.BufferGeometry();
-        sidePanelGeo.setAttribute('position', new THREE.Float32BufferAttribute(sidePanelsPos, 3));
-        sidePanelGeo.computeVertexNormals();
+        // 4 × Convex V-Facet Side Conspicuity Panels (2 left + 2 right, ≥40,000 mm² each)
+        const sidePanelGeo = buildFacetPanels([[1, 2], [2, 3], [4, 5], [5, 0]], 2, 955, 0.14, 0.86, 2.5);
         addMesh(group, sidePanelGeo, mats.fluorescentYellow, {
           name: 'side_conspicuity_panel',
           label: 'O-NRTB Convex V-Facet Side Panels (≥40,000 mm², 4 No.)',
