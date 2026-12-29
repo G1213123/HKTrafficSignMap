@@ -628,106 +628,437 @@ export const BOLLARD_MODELS = [
 
   {
     id: 'h2312',
-    drawingNo: 'H 2312',
+    drawingNo: 'H 2312 / H 2313',
     title: 'Non-Illuminated Retro-Reflective Traffic Bollard',
     category: 'Bollards & Roadside Markers',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2312.pdf',
-    description: 'Flexible plastic traffic island bollard with 300mm Ø retro-reflective directional sign face and BS EN 12899-1 fluorescent yellow conspicuity panels.',
+    description: 'Flexible one-piece moulded traffic island bollard covering H 2312 NRTB (former HLDSDGE06-CL0047A/48, rounded paddle silhouette) and H 2313 O-NRTB (former CL0058/59, convex hexagonal 6-panel 360° body), mounted on a tapered Grade 20/20 concrete plinth with 4 × 160×160×120 mm pads.',
     specs: {
-      steel: '4 × M10 Stainless Steel Rag Bolts (BS 6105 Grade A4)',
-      concrete: 'Grade 20/20 Plinth (400×350mm, 75mm above island)',
-      finish: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow + Blue/White Arrow',
-      notes: 'Front/rear conspicuity panel ≥150,000 mm²; side panels ≥20,000 mm²; 300mm Ø sign face.',
+      steel: '4 × M10 S.S. Rag Bolts & Nuts (BS 6105 Grade A4, Property Class 80) · 230×280 mm spacing',
+      concrete: 'Grade 20/20 tapered plinth (400×350 → 360×310 mm, 75 mm proud, 180 mm buried) + 4 × 160×160×120 mm pads + cement grout',
+      finish: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow (front/rear ≥150,000 mm²; side ≥20,000 mm² NRTB / ≥40,000 mm² O-NRTB)',
+      notes: 'H 2314: Min. 900 mm H above ground; top of Ø300 mm roundel (700 cm²) ≤70 mm below top extremity; black or grey body.',
     },
     params: [
-      { key: 'direction', label: 'Keep Sign Direction', type: 'select', options: [{ value: 'left', label: 'Keep Left (靠左駛)' }, { value: 'right', label: 'Keep Right (靠右駛)' }], default: 'left' },
+      {
+        key: 'bollardType',
+        label: 'Bollard Type (HyD / Lighting Div.)',
+        type: 'select',
+        options: [
+          { value: 'nrtb', label: 'H 2312 — NRTB Paddle (CL0047A / CL0048)' },
+          { value: 'onrtb', label: 'H 2313 — O-NRTB Hexagonal 360° (CL0058 / CL0059)' },
+        ],
+        default: 'nrtb',
+      },
+      {
+        key: 'direction',
+        label: 'Keep Sign Direction',
+        type: 'select',
+        options: [
+          { value: 'left', label: 'Keep Left (靠左駛)' },
+          { value: 'right', label: 'Keep Right (靠右駛)' },
+        ],
+        default: 'left',
+      },
+      {
+        key: 'bodyColor',
+        label: 'Body Colour (H 2314 Note 1)',
+        type: 'select',
+        options: [
+          { value: 'black', label: 'Black Polymer' },
+          { value: 'grey', label: 'Dark Grey Polymer' },
+        ],
+        default: 'black',
+      },
     ],
     build(params, mats) {
       const group = new THREE.Group();
-
-      createBoxMm(group, 400, 255, 350, mats.concreteExposed, {
-        y: mm((75 - 180) / 2),
-        name: 'island_plinth',
-        label: 'Traffic Island Concrete Plinth',
-        materialName: 'Grade 20/20 Concrete Plinth',
+      const isOmni = params.bollardType === 'onrtb';
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: params.bodyColor === 'grey' ? 0x4b525a : 0x1e2228,
+        roughness: 0.52,
+        metalness: 0.08,
+        userData: { materialLabel: 'Rotationally Moulded Flexible Polymer (H 2314 Note 1)' },
       });
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: 0x181b20,
+        roughness: 0.62,
+        metalness: 0.06,
+        userData: { materialLabel: 'High-Impact Black Plastic Fixed Base (H 2314 Note 2)' },
+      });
+      const groutMat = mats.mortarBed || mats.concreteExposed;
+
+      // 1. Concrete Plinth Assembly per H 2312 / H 2313 Section A-A & Complete Assembly of the Plinth
+      // Final island level = y = 0; plinth protrudes +75 mm above island, buried 180 mm below (-180..+75)
+      // Bottom 350 (X) × 400 (Z) tapering gently to 310 (X) × 360 (Z) at top
+      const makeFrustumRect = (wBot, dBot, wTop, dTop, yBot, yTop) => {
+        const hwB = mm(wBot / 2);
+        const hdB = mm(dBot / 2);
+        const hwT = mm(wTop / 2);
+        const hdT = mm(dTop / 2);
+        const y0 = mm(yBot);
+        const y1 = mm(yTop);
+        const verts = new Float32Array([
+          // Bottom
+          -hwB, y0, -hdB,  hwB, y0, -hdB,  hwB, y0,  hdB,
+          -hwB, y0, -hdB,  hwB, y0,  hdB, -hwB, y0,  hdB,
+          // Top
+          -hwT, y1,  hdT,  hwT, y1,  hdT,  hwT, y1, -hdT,
+          -hwT, y1,  hdT,  hwT, y1, -hdT, -hwT, y1, -hdT,
+          // Front (+Z)
+          -hwB, y0,  hdB,  hwB, y0,  hdB,  hwT, y1,  hdT,
+          -hwB, y0,  hdB,  hwT, y1,  hdT, -hwT, y1,  hdT,
+          // Back (-Z)
+           hwB, y0, -hdB, -hwB, y0, -hdB, -hwT, y1, -hdT,
+           hwB, y0, -hdB, -hwT, y1, -hdT,  hwT, y1, -hdT,
+          // Right (+X)
+           hwB, y0,  hdB,  hwB, y0, -hdB,  hwT, y1, -hdT,
+           hwB, y0,  hdB,  hwT, y1, -hdT,  hwT, y1,  hdT,
+          // Left (-X)
+          -hwB, y0, -hdB, -hwB, y0,  hdB, -hwT, y1,  hdT,
+          -hwB, y0, -hdB, -hwT, y1,  hdT, -hwT, y1, -hdT,
+        ]);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+        g.computeVertexNormals();
+        return g;
+      };
+
+      const plinthGeo = makeFrustumRect(350, 400, 310, 360, -180, 75);
+      addMesh(group, plinthGeo, mats.concreteExposed, {
+        isFooting: true,
+        name: 'island_plinth',
+        label: 'Grade 20/20 Tapered Concrete Plinth (H 2312/13)',
+        dimsMm: '400×350 (bot) → 360×310 (top) × 255 mm (75 proud)',
+        materialName: 'Grade 20/20 Concrete',
+      });
+
+      // 4 × Corner Concrete Pads (160×160×120 mm H, y = -300..-180 mm)
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          createBoxMm(group, 160, 120, 160, mats.concreteFooting, {
+            x: mm(sx * 165),
+            y: mm(-240),
+            z: mm(sz * 190),
+            isFooting: true,
+            label: 'Concrete Pad (160×160×120 mm, H 2312/13)',
+            dimsMm: '160 × 160 × 120 mm',
+            materialName: 'Grade 20/20 Concrete',
+          });
+        }
+      }
+
+      // Cement grout collar fillets around plinth base shoulders (y = -180..-120 mm)
+      const groutGeo = makeFrustumRect(420, 470, 350, 400, -180, -120);
+      addMesh(group, groutGeo, groutMat, {
+        isFooting: true,
+        label: 'Cement Grout Fillet (H 2312/13)',
+        dimsMm: '470×420 → 400×350 × 60 mm',
+        materialName: 'Cement Grout',
+      });
+
+      // 4 × M10 S.S. Rag Bolts & Nuts (230 × 280 mm spacing per Section A-A)
       for (const sx of [-115, 115]) {
-        for (const sz of [-76, 76]) {
-          createCylMm(group, 6, 6, 30, mats.stainlessSteel, {
+        for (const sz of [-140, 140]) {
+          createCylMm(group, 9, 9, 10, mats.stainlessSteel, {
             x: mm(sx),
-            y: mm(82),
+            y: mm(120),
             z: mm(sz),
-            label: 'M10 Stainless Steel Rag Bolt',
+            label: 'M10 S.S. Hex Nut & Washer (BS 6105 Gr A4)',
+            dimsMm: 'M10 A4 Class 80',
+          }, 6);
+          createCylMm(group, 5, 5, 22, mats.stainlessSteel, {
+            x: mm(sx),
+            y: mm(126),
+            z: mm(sz),
+            label: 'M10 S.S. Rag Bolt Stud',
             dimsMm: 'M10 · BS 6105 Grade A4',
           }, 8);
         }
       }
 
-      createBoxMm(group, 360, 40, 210, mats.darkSteel, {
-        y: mm(95),
-        label: 'Flexible Bollard Base Flange',
-        materialName: 'Flexible Impact Polymer Base',
+      // 2. High-impact black plastic fixed base (40 mm thick per H 2312/13: y = 75..115 mm)
+      const baseShape = new THREE.Shape();
+      const bw = 300;
+      const bd = 340;
+      const br = 42;
+      baseShape.moveTo(-bw / 2 + br, -bd / 2);
+      baseShape.lineTo(bw / 2 - br, -bd / 2);
+      baseShape.absarc(bw / 2 - br, -bd / 2 + br, br, -Math.PI / 2, 0, false);
+      baseShape.lineTo(bw / 2, bd / 2 - br);
+      baseShape.absarc(bw / 2 - br, bd / 2 - br, br, 0, Math.PI / 2, false);
+      baseShape.lineTo(-bw / 2 + br, bd / 2);
+      baseShape.absarc(-bw / 2 + br, bd / 2 - br, br, Math.PI / 2, Math.PI, false);
+      baseShape.lineTo(-bw / 2, -bd / 2 + br);
+      baseShape.absarc(-bw / 2 + br, -bd / 2 + br, br, Math.PI, Math.PI * 1.5, false);
+      baseShape.closePath();
+      const baseGeo = new THREE.ExtrudeGeometry(baseShape, {
+        depth: 36,
+        bevelEnabled: true,
+        bevelThickness: 4,
+        bevelSize: 4,
+        bevelSegments: 2,
+        curveSegments: 14,
       });
-
-      const bodyGeo = new THREE.CylinderGeometry(mm(160), mm(170), mm(570), 28);
-      bodyGeo.scale(1, 1, 0.56);
-      addMesh(group, bodyGeo, mats.darkSteel, {
-        y: mm(400),
-        name: 'flexible_body',
-        label: 'Flexible Tapered Bollard Body',
-        dimsMm: '320–340 × 180–190 × 570 mm',
-        materialName: 'Flexible Plastic Polymer Body',
-      });
-
-      const headGeo = new THREE.CylinderGeometry(mm(170), mm(170), mm(130), 36);
-      headGeo.rotateX(Math.PI / 2);
-      addMesh(group, headGeo, mats.darkSteel, {
-        y: mm(855),
-        name: 'sign_head',
-        label: 'Circular Sign Housing',
-        dimsMm: 'Ø340 × 130 mm',
-        materialName: 'Flexible Plastic Sign Housing',
+      baseGeo.scale(mm(1), mm(1), mm(1));
+      baseGeo.rotateX(-Math.PI / 2);
+      addMesh(group, baseGeo, baseMat, {
+        y: mm(75),
+        name: 'fixed_base',
+        label: 'High-Impact Black Plastic Fixed Base (40 mm)',
+        dimsMm: '300 × 340 × 40 mm',
+        materialName: 'High-Impact Black Plastic (H 2314 Note 2)',
       });
 
       const signTex = createKeepLeftSignTexture(params.direction);
-      const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.25, metalness: 0.05 });
-      for (const side of [-1, 1]) {
-        const faceGeo = new THREE.CircleGeometry(mm(150), 36);
-        addMesh(group, faceGeo, signMat, {
-          y: mm(855),
-          z: side * mm(66.5),
-          ry: side === -1 ? Math.PI : 0,
-          label: `Keep ${params.direction === 'left' ? 'Left' : 'Right'} Sign Face`,
-          dimsMm: 'Ø300 mm (700 cm²)',
-          materialName: 'BS EN 12899-1 High-Intensity Prismatic Retro-Reflective',
+      const signMat = new THREE.MeshStandardMaterial({
+        map: signTex || undefined,
+        color: signTex ? 0xffffff : 0x0055a5,
+        roughness: 0.24,
+        metalness: 0.04,
+      });
+
+      const signCenterY = 810; // Ø300 roundel spans 660..960 mm; top extremity 1000 mm -> 40 mm <= 70 mm (H 2314 Note 5)!
+
+      if (!isOmni) {
+        // ====================================================================
+        // H 2312 — NRTB Sculpted One-Piece Paddle Bollard (CL0047A / CL0048)
+        // ====================================================================
+        // Tapered lower neck collar connecting oval base (y=115) into wide stadium paddle (y=210)
+        const neckGeo = new THREE.CylinderGeometry(mm(118), mm(96), mm(95), 24);
+        neckGeo.scale(1, 1, 0.46);
+        addMesh(group, neckGeo, bodyMat, {
+          y: mm(162),
+          label: 'Flexible Rebound Neck (NRTB)',
+          dimsMm: '192–236 × 90–108 × 95 mm',
         });
+
+        // Sculpted capsule paddle body: narrow waist curving smoothly out to W=360 mm + semicircular R180 top dome
+        const halfW = 180;
+        const neckHalfW = 104;
+        const yNeck = 175;
+        const yFlare = 310;
+        const yDomeC = 820; // apex = 1000 mm!
+        const paddleShape = new THREE.Shape();
+        paddleShape.moveTo(-neckHalfW, yNeck);
+        paddleShape.lineTo(neckHalfW, yNeck);
+        paddleShape.bezierCurveTo(neckHalfW + 8, yNeck + 45, halfW, yFlare - 55, halfW, yFlare);
+        paddleShape.lineTo(halfW, yDomeC);
+        paddleShape.absarc(0, yDomeC, halfW, 0, Math.PI, false);
+        paddleShape.lineTo(-halfW, yFlare);
+        paddleShape.bezierCurveTo(-halfW, yFlare - 55, -neckHalfW - 8, yNeck + 45, -neckHalfW, yNeck);
+        paddleShape.closePath();
+
+        const bodyDepth = 76; // total w/ bevels = 76 + 2×14 = 104 mm thick rounded paddle blade
+        const paddleGeo = new THREE.ExtrudeGeometry(paddleShape, {
+          depth: bodyDepth,
+          bevelEnabled: true,
+          bevelThickness: 14,
+          bevelSize: 10,
+          bevelSegments: 4,
+          curveSegments: 28,
+        });
+        paddleGeo.scale(mm(1), mm(1), mm(1));
+        paddleGeo.translate(0, 0, mm(-bodyDepth / 2));
+        addMesh(group, paddleGeo, bodyMat, {
+          name: 'nrtb_paddle_body',
+          label: 'One-Piece Moulded NRTB Body (H 2312 / CL0048)',
+          dimsMm: '380 W × 104 D × 1000 mm H',
+          materialName: 'Flexible Rotationally Moulded Polymer (H 2314)',
+        });
+
+        // Front & Rear Sculpted Fluorescent Yellow Conspicuity Panels (≥150,000 mm² each)
+        // Iconic teardrop/shield wrapping up around lower cheeks of the Ø300 mm sign roundel!
+        const pw = 158;
+        const pNeck = 84;
+        const pyBot = 205;
+        const pyFlare = 325;
+        const pyHorn = 805;
+        const sr = 156; // cutout arc snugly framing Ø300 roundel
+        const panelShape = new THREE.Shape();
+        panelShape.moveTo(-pNeck, pyBot);
+        panelShape.lineTo(pNeck, pyBot);
+        panelShape.bezierCurveTo(pNeck + 10, pyBot + 40, pw, pyFlare - 50, pw, pyFlare);
+        panelShape.lineTo(pw, pyHorn);
+        // Dip cleanly around underside of Ø300 sign circle centered at (0, signCenterY)
+        const hornAng = Math.acos(Math.min(0.99, pw / sr));
+        panelShape.absarc(0, signCenterY, sr, -hornAng, Math.PI + hornAng, true);
+        panelShape.lineTo(-pw, pyFlare);
+        panelShape.bezierCurveTo(-pw, pyFlare - 50, -pNeck - 10, pyBot + 40, -pNeck, pyBot);
+        panelShape.closePath();
+
+        const panelGeo = new THREE.ExtrudeGeometry(panelShape, {
+          depth: 4,
+          bevelEnabled: false,
+          curveSegments: 24,
+        });
+        panelGeo.scale(mm(1), mm(1), mm(1));
+        for (const side of [-1, 1]) {
+          addMesh(group, panelGeo, mats.fluorescentYellow, {
+            z: mm(side * (bodyDepth / 2 + 12.5) - (side === -1 ? 4 : 0)),
+            name: 'front_conspicuity_panel',
+            label: 'Front/Rear Conspicuity Panel (≥150,000 mm²)',
+            dimsMm: '316 × 600 mm (Class R3B-UK)',
+            materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
+          });
+        }
+
+        // Side Conspicuity Panels (≥20,000 mm² each — vertical rounded strips on both flanks!)
+        for (const side of [-1, 1]) {
+          createBoxMm(group, 6, 480, 48, mats.fluorescentYellow, {
+            x: mm(side * (halfW + 9)),
+            y: mm(565),
+            name: 'side_conspicuity_panel',
+            label: 'Side Conspicuity Panel (≥20,000 mm²)',
+            dimsMm: '48 × 480 mm (23,040 mm²)',
+            materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
+          });
+        }
+
+        // Front & Rear Ø300 mm Retro-Reflective Keep Left / Right Roundels (700 cm²)
+        for (const side of [-1, 1]) {
+          createCylMm(group, 155, 155, 8, bodyMat, {
+            y: mm(signCenterY),
+            z: mm(side * (bodyDepth / 2 + 13)),
+            rx: Math.PI / 2,
+            label: 'Sign Roundel Recessed Rim',
+            dimsMm: 'Ø310 mm',
+          }, 36);
+          const faceGeo = new THREE.CircleGeometry(mm(150), 36);
+          addMesh(group, faceGeo, signMat, {
+            y: mm(signCenterY),
+            z: mm(side * (bodyDepth / 2 + 17.5)),
+            ry: side === -1 ? Math.PI : 0,
+            label: `Keep ${params.direction === 'left' ? 'Left' : 'Right'} Sign Face (Ø300)`,
+            dimsMm: 'Ø300 mm (700 cm²)',
+            materialName: 'BS EN 12899-1 Class R3B-UK Retro-Reflective',
+          });
+        }
+      } else {
+        // ====================================================================
+        // H 2313 — O-NRTB Omnidirectional 6-Panel Convex Hexagonal (CL0058/59)
+        // ====================================================================
+        // Tapered neck connecting base (y=115) into hexagonal body waist (y=210)
+        const neckGeo = new THREE.CylinderGeometry(mm(122), mm(98), mm(95), 6);
+        neckGeo.rotateY(Math.PI / 6);
+        neckGeo.scale(1.12, 1, 0.72);
+        addMesh(group, neckGeo, bodyMat, {
+          y: mm(162),
+          label: 'O-NRTB Tapered Rebound Neck',
+          dimsMm: '215–270 × 140–175 × 95 mm',
+        });
+
+        // Section B-B exact convex hexagonal cross-section (flat front/rear ±135 mm, convex V-tips ±205 mm, depth ±95 mm)
+        const hexShape = new THREE.Shape();
+        const fx = 135;
+        const vx = 205;
+        const hz = 95;
+        hexShape.moveTo(-fx, -hz);
+        hexShape.lineTo(fx, -hz);
+        hexShape.lineTo(vx, 0);
+        hexShape.lineTo(fx, hz);
+        hexShape.lineTo(-fx, hz);
+        hexShape.lineTo(-vx, 0);
+        hexShape.closePath();
+
+        // Main hexagonal column (y = 205..975 mm) + gently crowned top cap (y = 975..1005 mm)
+        const hexH = 770;
+        const hexGeo = new THREE.ExtrudeGeometry(hexShape, {
+          depth: hexH,
+          bevelEnabled: true,
+          bevelThickness: 10,
+          bevelSize: 6,
+          bevelSegments: 3,
+        });
+        hexGeo.scale(mm(1), mm(1), mm(1));
+        hexGeo.rotateX(-Math.PI / 2);
+        addMesh(group, hexGeo, bodyMat, {
+          y: mm(205),
+          name: 'onrtb_hex_body',
+          label: 'O-NRTB Convex Hexagonal Body (H 2313 Sec. B-B)',
+          dimsMm: '410 W × 190 D × 1005 mm H (6-panel)',
+          materialName: 'Flexible Rotationally Moulded Polymer (H 2314)',
+        });
+
+        // Crowned shallow hexagonal top roof
+        const capGeo = new THREE.ExtrudeGeometry(hexShape, {
+          depth: 22,
+          bevelEnabled: true,
+          bevelThickness: 10,
+          bevelSize: -6,
+          bevelSegments: 2,
+        });
+        capGeo.scale(mm(1), mm(1), mm(1));
+        capGeo.rotateX(-Math.PI / 2);
+        addMesh(group, capGeo, bodyMat, {
+          y: mm(976),
+          label: 'O-NRTB Crowned Top Cap (H 2313)',
+          dimsMm: '410 × 190 × 32 mm',
+        });
+
+        // Front & Rear Fluorescent Yellow Panels (≥150,000 mm² each)
+        for (const side of [-1, 1]) {
+          createBoxMm(group, 250, 620, 4, mats.fluorescentYellow, {
+            y: mm(545),
+            z: mm(side * (hz + 6.5)),
+            name: 'front_conspicuity_panel',
+            label: 'Front/Rear Conspicuity Panel (≥150,000 mm²)',
+            dimsMm: '250 × 620 mm (155,000 mm²)',
+            materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
+          });
+          // Circular Ø300 mm sign roundel at y = signCenterY
+          createCylMm(group, 155, 155, 8, bodyMat, {
+            y: mm(signCenterY),
+            z: mm(side * (hz + 7)),
+            rx: Math.PI / 2,
+            label: 'Sign Roundel Recessed Rim',
+            dimsMm: 'Ø310 mm',
+          }, 36);
+          const faceGeo = new THREE.CircleGeometry(mm(150), 36);
+          addMesh(group, faceGeo, signMat, {
+            y: mm(signCenterY),
+            z: mm(side * (hz + 11.5)),
+            ry: side === -1 ? Math.PI : 0,
+            label: `Keep ${params.direction === 'left' ? 'Left' : 'Right'} Sign Face (Ø300)`,
+            dimsMm: 'Ø300 mm (700 cm²)',
+            materialName: 'BS EN 12899-1 Class R3B-UK Retro-Reflective',
+          });
+        }
+
+        // 4 × Convex V-Shape Side Conspicuity Panels (2 left + 2 right, ≥40,000 mm² each per H 2313 Note 5!)
+        const facetDx = vx - fx; // 70 mm
+        const facetDz = hz; // 95 mm
+        const facetW = Math.hypot(facetDx, facetDz); // 118 mm
+        const panelW = 84; // 84 × 660 = 55,440 mm² ≥ 40,000 mm²!
+        const panelH = 660;
+        const facetAngle = Math.atan2(facetDz, facetDx); // angle in XZ
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const mx = sx * (fx + facetDx / 2);
+            const mz = sz * (facetDz / 2);
+            // Outward normal of the angled facet
+            const nx = (sx * facetDz) / facetW;
+            const nz = (sz * facetDx) / facetW;
+            const yaw = Math.atan2(nx, nz);
+            createBoxMm(group, panelW, panelH, 4, mats.fluorescentYellow, {
+              x: mm(mx + nx * 6.5),
+              y: mm(590),
+              z: mm(mz + nz * 6.5),
+              ry: yaw,
+              name: 'side_conspicuity_panel',
+              label: 'O-NRTB Convex Side Panel (≥40,000 mm², 4 No.)',
+              dimsMm: `${panelW} × ${panelH} mm (55,440 mm²)`,
+              materialName: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow',
+            });
+          }
+        }
       }
 
-      for (const side of [-1, 1]) {
-        createBoxMm(group, 275, 540, 8, mats.fluorescentYellow, {
-          y: mm(400),
-          z: side * mm(93),
-          rx: side * -0.01,
-          name: 'front_conspicuity_panel',
-          label: 'Front/Rear Conspicuity Panel',
-          dimsMm: '275 × 540 mm (~148,500 mm²)',
-        });
-      }
-      for (const side of [-1, 1]) {
-        createBoxMm(group, 8, 420, 50, mats.fluorescentYellow, {
-          x: side * mm(164),
-          y: mm(400),
-          rz: side * 0.0175,
-          name: 'side_conspicuity_panel',
-          label: 'Side Conspicuity Panel',
-          dimsMm: '50 × 420 mm (21,000 mm²)',
-        });
-      }
-
+      const typeLabel = isOmni ? 'H 2313 O-NRTB (6-panel 360°)' : 'H 2312 NRTB (Paddle)';
       return {
         group,
-        dimensionsMm: { length: 400, width: 350, height: 1025 },
-        summary: `300mm Ø Keep ${params.direction === 'left' ? 'Left' : 'Right'} sign · Grade 20/20 plinth`,
+        dimensionsMm: { length: isOmni ? 410 : 380, width: 400, height: 1305 },
+        summary: `${typeLabel} · Ø300 Keep ${params.direction === 'left' ? 'Left' : 'Right'} · Grade 20/20 plinth + 4 pads`,
       };
     },
   },
