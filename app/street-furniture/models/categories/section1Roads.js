@@ -1539,8 +1539,13 @@ export const SECTION1_ROAD_MODELS = [
       const skewOffset = variant === 'skew_h1115b'
         ? Math.round(fwD / Math.tan(((Number(params.skewAngle) || 50) * Math.PI) / 180))
         : 0;
+      const pfsSidePad = 1000;
+      const pfsEntShift = fwD; // H 1116B Entrance: exact 45° skew (fwD / tan 45°)
+      const pfsExitShift = Math.round(fwD / Math.tan(Math.PI / 3)); // H 1116B Exit: exact 60° skew (fwD / tan 60°)
+      const pfsFlare = 1800; // H 1116B curved inner transition flare (1800 mm at back of footway)
+      const pfsForecourtBack = 3200; // Central Forecourt frontage between Entrance & Exit flares
       const totalL = variant === 'pfs_h1116b'
-        ? 1500 + 6750 + 1500 + 1800 + 1500 + 5000 + 1500 + sidePad * 2
+        ? pfsSidePad * 2 + 1500 + 6750 + pfsEntShift + pfsFlare + pfsForecourtBack + pfsFlare + pfsExitShift + 5000 + 1500
         : L + (rampWing + tacW + sidePad) * 2 + skewOffset;
       const roadD = 1200;
 
@@ -1946,30 +1951,142 @@ export const SECTION1_ROAD_MODELS = [
             [xBE, runBackY, -fwD, wE, fwFrontY, 0],
           ], 0x263242, 3);
         } else {
-          // H 1116B Petrol Filling Station: 6750mm Entrance (45° skew) + 1800mm forecourt apron + 5000mm Exit (60° skew)
+          // H 1116B Petrol Filling Station:
+          // - Entrance: 6750 mm exact 45° skew parallelogram + 1500 mm outer wing + 1800 mm curved inner flare
+          // - Central Forecourt island (3200 mm back frontage between curved flares)
+          // - Exit: 5000 mm exact 60° skew parallelogram + 1500 mm outer wing + 1800 mm curved inner flare
           const entLen = 6750;
           const exitLen = 5000;
-          const entBackShift = Math.round(fwD); // 45° skew
-          const exitBackShift = Math.round(fwD / Math.tan(Math.PI / 3)); // 60° skew
-          const xLeftPadEnd = -totalL / 2 + sidePad + 1500;
-          const entFS = xLeftPadEnd;
+          const entFS = -totalL / 2 + pfsSidePad + 1500;
           const entFE = entFS + entLen;
-          const entBS = entFS + entBackShift;
-          const entBE = entFE;
-          const exitFE = totalL / 2 - sidePad - 1500;
-          const exitFS = exitFE - exitLen;
-          const exitBS = exitFS;
-          const exitBE = exitFE - exitBackShift;
-          const [entWS, entWE] = addDropKerbBay(entFS, entFE);
-          const [exitWS, exitWE] = addDropKerbBay(exitFS, exitFE);
+          const entWS = entFS - 1500;
+          const entWE = entFE + 1500;
+          const entBS = entFS + pfsEntShift;
+          const entBE = entFE + pfsEntShift;
+          const entFlareBack = entBE + pfsFlare;
+
+          const exitFlareBack = entFlareBack + pfsForecourtBack;
+          const exitBS = exitFlareBack + pfsFlare;
+          const exitBE = exitBS + exitLen;
+          const exitFS = exitBS + pfsExitShift;
+          const exitFE = exitBE + pfsExitShift;
+          const exitWS = exitFS - 1500;
+          const exitWE = exitFE + 1500;
+
+          const quadPt = (p0, p1, p2, t) => {
+            const u = 1 - t;
+            return [u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]];
+          };
+          const yRunAtZ = (z) => lerp(runFrontY, runBackY, -z / fwD);
+          const yFwAtZ = (z) => lerp(fwFrontY, fwBackY, -z / fwD);
+          const emitQuad = (pA, pB, pC, pD, mat, nm, lbl) => {
+            if (Math.hypot(pA[0] - pB[0], pA[2] - pB[2]) > 0.5 || Math.hypot(pC[0] - pD[0], pC[2] - pD[2]) > 0.5) {
+              addTriSlabMm(group, pA, pB, pC, riSlabThk, mat, `${nm}_a`, lbl);
+              if (Math.hypot(pC[0] - pD[0], pC[2] - pD[2]) > 0.5 && Math.hypot(pD[0] - pA[0], pD[2] - pA[2]) > 0.5) {
+                addTriSlabMm(group, pA, pC, pD, riSlabThk, mat, `${nm}_b`, lbl);
+              }
+            }
+          };
+
+          // Kerbs (H 1119 K5–K6–K7–K8–K9 drop bays + raised K1 kerbs)
+          addDropKerbBay(entFS, entFE);
+          addDropKerbBay(exitFS, exitFE);
           addLoftedKerbMm(kerbG, -totalL / 2, entWS + totalL / 2 - kGap, 250, 250, 25, 100, 25, 100, 125, mats.concreteExposed, 'Type K1 Kerb (H 1118A)', 15, 15);
-          addLoftedKerbMm(kerbG, entWE, exitWS - entWE - kGap, 250, 250, 25, 100, 25, 100, 125, mats.concreteExposed, 'Central 1800mm Forecourt Kerb (150 upstand, H 1116B)', 15, 15);
+          addLoftedKerbMm(kerbG, entWE, exitWS - entWE - kGap, 250, 250, 25, 100, 25, 100, 125, mats.concreteExposed, 'Central Forecourt Kerb (150 upstand, H 1116B)', 15, 15);
           addLoftedKerbMm(kerbG, exitWE, totalL / 2 - exitWE, 250, 250, 25, 100, 25, 100, 125, mats.concreteExposed, 'Type K1 Kerb (H 1118A)', 15, 15);
+
+          // Left & right raised normal footways
           addRunInZone(-totalL / 2, entWS, fwBackY, fwBackY, fwFrontY, fwFrontY, riFootMat, 'fw_left', 'Normal Footway Paving');
-          addSkewRunInBay(entFS, entFE, entBS, entBE, 'pfs_entrance');
-          addRunInZone(entWE, exitWS, fwBackY, fwBackY, fwFrontY, fwFrontY, riFootMat, 'fw_forecourt_island', 'Central 1800mm Forecourt Apron (H 1116B)');
-          addSkewRunInBay(exitFS, exitFE, exitBS, exitBE, 'pfs_exit');
           addRunInZone(exitWE, totalL / 2, fwBackY, fwBackY, fwFrontY, fwFrontY, riFootMat, 'fw_right', 'Normal Footway Paving');
+
+          // Sub-base & backing across entire Entrance + Forecourt + Exit span
+          addRunInSubOnly(entWS, exitWE, fwBackY, fwBackY, runFrontY, runFrontY, 'pfs_full_sub');
+
+          // ── Entrance (6750 mm, exact 45° skew parallelogram) ──
+          // Outer left flush footway triangle + sloped 1500 mm wing
+          addTriSlabMm(group, [entWS, fwBackY, -fwD], [entBS, runBackY, -fwD], [entWS, fwFrontY, 0], riSlabThk, riFootMat, 'pfs_ent_fw_l', 'Normal Footway Paving (flush)');
+          addTriSlabMm(group, [entBS, runBackY, -fwD], [entFS, runFrontY, 0], [entWS, fwFrontY, 0], riSlabThk, mats.concreteExposed, 'pfs_ent_wing_l', '1500 mm Entrance Left Wing (H 1116B)');
+          // Centre 45° parallelogram slab (6750 mm front AND back)
+          addTriSlabMm(group, [entBS, runBackY, -fwD], [entBE, runBackY, -fwD], [entFE, runFrontY, 0], riSlabThk, mats.concreteExposed, 'pfs_ent_slab_a', '150 mm Grade 40/20 Entrance Slab (6750 W, 45° skew, H 1116B)');
+          addTriSlabMm(group, [entBS, runBackY, -fwD], [entFE, runFrontY, 0], [entFS, runFrontY, 0], riSlabThk, mats.concreteExposed, 'pfs_ent_slab_b', '150 mm Grade 40/20 Entrance Slab (6750 W, 45° skew, H 1116B)');
+
+          // Curved 1800 mm Entrance inner flare + 1500 mm sloped right wing + flush Forecourt left half
+          const nSeg = 16;
+          const midForecourt = (entFlareBack + exitFlareBack) / 2;
+          const entInnerLine = [];
+          const entOuterLine = [];
+          for (let i = 0; i < nSeg; i++) {
+            const t0 = i / nSeg;
+            const t1 = (i + 1) / nSeg;
+            const i0 = quadPt([entFE, 0], [entBE, -fwD], [entFlareBack, -fwD], t0);
+            const i1 = quadPt([entFE, 0], [entBE, -fwD], [entFlareBack, -fwD], t1);
+            const o0 = quadPt([entWE, 0], [entBE + 600, -fwD], [entFlareBack, -fwD], t0);
+            const o1 = quadPt([entWE, 0], [entBE + 600, -fwD], [entFlareBack, -fwD], t1);
+            const s0 = -i0[1] / fwD;
+            const s1 = -i1[1] / fwD;
+            const xLine0 = lerp(entFE, entBE, s0);
+            const xLine1 = lerp(entFE, entBE, s1);
+            const yr0 = yRunAtZ(i0[1]);
+            const yr1 = yRunAtZ(i1[1]);
+            const yf0 = yFwAtZ(i0[1]);
+            const yf1 = yFwAtZ(i1[1]);
+            // Level concrete flare wedge between 45° line and inner curved edge
+            emitQuad([xLine0, yr0, i0[1]], [i0[0], yr0, i0[1]], [i1[0], yr1, i1[1]], [xLine1, yr1, i1[1]], mats.concreteExposed, `pfs_ent_flare_${i}`, '1800 mm Curved Entrance Flare (H 1116B)');
+            // Sloped right wing between inner & outer curved edges
+            emitQuad([i0[0], yr0, i0[1]], [o0[0], yf0, o0[1]], [o1[0], yf1, o1[1]], [i1[0], yr1, i1[1]], mats.concreteExposed, `pfs_ent_wing_r_${i}`, '1500 mm Curved Entrance Wing (H 1116B)');
+            // Flush Forecourt footway from outer curved edge to centre line
+            emitQuad([o0[0], yf0, o0[1]], [midForecourt, yf0, o0[1]], [midForecourt, yf1, o1[1]], [o1[0], yf1, o1[1]], riFootMat, `pfs_fc_l_${i}`, 'Central Forecourt Footway (H 1116B)');
+            entInnerLine.push([i0[0], yr0, i0[1], i1[0], yr1, i1[1]]);
+            entOuterLine.push([o0[0], yf0, o0[1], o1[0], yf1, o1[1]]);
+          }
+
+          // ── Exit (5000 mm, exact 60° skew parallelogram) ──
+          // Curved 1800 mm Exit inner flare + 1500 mm sloped left wing + flush Forecourt right half
+          const exitInnerLine = [];
+          const exitOuterLine = [];
+          for (let i = 0; i < nSeg; i++) {
+            const t0 = i / nSeg;
+            const t1 = (i + 1) / nSeg;
+            const i0 = quadPt([exitFS, 0], [exitBS, -fwD], [exitFlareBack, -fwD], t0);
+            const i1 = quadPt([exitFS, 0], [exitBS, -fwD], [exitFlareBack, -fwD], t1);
+            const o0 = quadPt([exitWS, 0], [exitBS - 500, -fwD], [exitFlareBack, -fwD], t0);
+            const o1 = quadPt([exitWS, 0], [exitBS - 500, -fwD], [exitFlareBack, -fwD], t1);
+            const s0 = -i0[1] / fwD;
+            const s1 = -i1[1] / fwD;
+            const xLine0 = lerp(exitFS, exitBS, s0);
+            const xLine1 = lerp(exitFS, exitBS, s1);
+            const yr0 = yRunAtZ(i0[1]);
+            const yr1 = yRunAtZ(i1[1]);
+            const yf0 = yFwAtZ(i0[1]);
+            const yf1 = yFwAtZ(i1[1]);
+            // Flush Forecourt footway from centre line to outer curved edge
+            emitQuad([midForecourt, yf0, o0[1]], [o0[0], yf0, o0[1]], [o1[0], yf1, o1[1]], [midForecourt, yf1, o1[1]], riFootMat, `pfs_fc_r_${i}`, 'Central Forecourt Footway (H 1116B)');
+            // Sloped left wing between outer & inner curved edges
+            emitQuad([o0[0], yf0, o0[1]], [i0[0], yr0, i0[1]], [i1[0], yr1, i1[1]], [o1[0], yf1, o1[1]], mats.concreteExposed, `pfs_exit_wing_l_${i}`, '1500 mm Curved Exit Wing (H 1116B)');
+            // Level concrete flare wedge between inner curved edge and 60° line
+            emitQuad([i0[0], yr0, i0[1]], [xLine0, yr0, i0[1]], [xLine1, yr1, i1[1]], [i1[0], yr1, i1[1]], mats.concreteExposed, `pfs_exit_flare_${i}`, '1800 mm Curved Exit Flare (H 1116B)');
+            exitInnerLine.push([i0[0], yr0, i0[1], i1[0], yr1, i1[1]]);
+            exitOuterLine.push([o0[0], yf0, o0[1], o1[0], yf1, o1[1]]);
+          }
+
+          // Centre 60° parallelogram slab (5000 mm front AND back)
+          addTriSlabMm(group, [exitBS, runBackY, -fwD], [exitBE, runBackY, -fwD], [exitFE, runFrontY, 0], riSlabThk, mats.concreteExposed, 'pfs_exit_slab_a', '150 mm Grade 40/20 Exit Slab (5000 W, 60° skew, H 1116B)');
+          addTriSlabMm(group, [exitBS, runBackY, -fwD], [exitFE, runFrontY, 0], [exitFS, runFrontY, 0], riSlabThk, mats.concreteExposed, 'pfs_exit_slab_b', '150 mm Grade 40/20 Exit Slab (5000 W, 60° skew, H 1116B)');
+          // Right sloped 1500 mm wing + outer right flush footway triangle
+          addTriSlabMm(group, [exitBE, runBackY, -fwD], [exitWE, fwFrontY, 0], [exitFE, runFrontY, 0], riSlabThk, mats.concreteExposed, 'pfs_exit_wing_r', '1500 mm Exit Right Wing (H 1116B)');
+          addTriSlabMm(group, [exitBE, runBackY, -fwD], [exitWE, fwBackY, -fwD], [exitWE, fwFrontY, 0], riSlabThk, riFootMat, 'pfs_exit_fw_r', 'Normal Footway Paving (flush)');
+
+          // Crisp grade-break edge lines along 45° / 60° skew boundaries & curved 1800 mm flares
+          addGradeLinesMm(group, [
+            [entBS, runBackY, -fwD, entWS, fwFrontY, 0],
+            [entBS, runBackY, -fwD, entFS, runFrontY, 0],
+            ...entInnerLine,
+            ...entOuterLine,
+            ...exitOuterLine,
+            ...exitInnerLine,
+            [exitBE, runBackY, -fwD, exitFE, runFrontY, 0],
+            [exitBE, runBackY, -fwD, exitWE, fwFrontY, 0],
+          ], 0x263242, 3);
         }
         group.add(kerbG);
         const ductOpt = addSpareDuctBank(foundBotY);
