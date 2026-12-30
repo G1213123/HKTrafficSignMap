@@ -557,13 +557,15 @@ export function buildH1101FCrossSection(group, mats, {
   const kerbBotY = roadTopYMm - 125; // K1 is 250 tall, 125 upstand above road
 
   const baseCourseMat = new THREE.MeshStandardMaterial({
-    color: 0x383c42,
+    color: 0x363b43,
     roughness: 0.9,
+    metalness: 0.03,
     userData: { materialLabel: 'Bituminous Base Course (65mm, H 1101F)' },
   });
   const roadBaseMat = new THREE.MeshStandardMaterial({
-    color: 0x4b4640,
+    color: 0x262a30,
     roughness: 0.94,
+    metalness: 0.03,
     userData: { materialLabel: 'Bituminous Road-Base (H 1101F)' },
   });
   const subBaseMat = new THREE.MeshStandardMaterial({
@@ -2214,7 +2216,13 @@ export const SECTION1_ROAD_MODELS = [
       const subgradeMat = new THREE.MeshStandardMaterial({ color: 0x5c4a3a, roughness: 0.98, userData: { materialLabel: 'Compacted Subgrade' } });
       const backingMat = mats.mortarBed || mats.concreteExposed;
       const sandMortarMat = mats.sandCementMortar || backingMat;
-      const roadBaseMat = isConcBase ? mats.concreteExposed : mats.paintedBlack;
+      const bitRoadBaseMat = new THREE.MeshStandardMaterial({
+        color: 0x262a30,
+        roughness: 0.94,
+        metalness: 0.03,
+        userData: { materialLabel: '100mm Bituminous Road-Base (H 1103G Note 3)' },
+      });
+      const roadBaseMat = isConcBase ? mats.concreteExposed : bitRoadBaseMat;
       const roadBaseLabel = isConcBase ? '200mm Grade 40/20 Concrete Road-Base (H 1103G Note 3)' : '100mm Bituminous Road-Base (H 1103G Note 3)';
 
       // Adjacent concrete footway behind Type K1 kerb (H 1104C: 75mm Grade 30/20 + 100mm sub-base + formation fill, 3% fall)

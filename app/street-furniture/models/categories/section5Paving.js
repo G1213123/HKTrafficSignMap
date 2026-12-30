@@ -1763,6 +1763,8 @@ export const SECTION5_PAVING_MODELS = [
       );
 
       // Carriageway apron on front (+Z, Z: 125..125+cwW, grounded to Y = 0)
+      const cwRoadBaseH = Math.min(100, Math.max(40, roadTopY - 120));
+      const cwSubBaseH = Math.max(40, roadTopY - 40 - cwRoadBaseH);
       createBoxMm(group, len, 40, cwW, mats.asphalt, {
         y: mm(roadTopY - 20),
         z: mm(125 + cwW / 2),
@@ -1770,12 +1772,19 @@ export const SECTION5_PAVING_MODELS = [
         dimsMm: `${len} × ${cwW} × 40 mm`,
         materialName: 'Bituminous Wearing Course',
       });
-      createBoxMm(group, len, roadTopY - 40, cwW, lm.subBase, {
-        y: mm((roadTopY - 40) / 2),
+      createBoxMm(group, len, cwRoadBaseH, cwW, lm.bitBase, {
+        y: mm(roadTopY - 40 - cwRoadBaseH / 2),
         z: mm(125 + cwW / 2),
-        label: 'Carriageway Road-Base & Sub-Base',
-        dimsMm: `${len} × ${cwW} × ${roadTopY - 40} mm`,
-        materialName: 'Granular Sub-Base',
+        label: `Carriageway Bituminous Road-Base (${cwRoadBaseH} mm)`,
+        dimsMm: `${len} × ${cwW} × ${cwRoadBaseH} mm`,
+        materialName: 'Bituminous Road-Base',
+      });
+      createBoxMm(group, len, cwSubBaseH, cwW, lm.subBase, {
+        y: mm(cwSubBaseH / 2),
+        z: mm(125 + cwW / 2),
+        label: `Carriageway Granular Sub-Base (${cwSubBaseH} mm)`,
+        dimsMm: `${len} × ${cwW} × ${cwSubBaseH} mm`,
+        materialName: 'Granular Sub-Base (Type 1)',
       });
 
       const titleTag = v === 'h5125d' ? 'H 5125D Over-Run (60+25+100+225)' : v === 'h5126c' ? 'H 5126C Shallow Cover (60+25+75 slab)' : 'H 5136A Geogrid Reinforced';
