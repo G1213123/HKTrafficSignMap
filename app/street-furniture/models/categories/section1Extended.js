@@ -760,12 +760,72 @@ export const SECTION1_EXTENDED_MODELS = [
       const boxW = 1900;
       const outerPad = 550;
       const totalW = boxW + outerPad * 2;
-      const shaftW = 700;
+      const shaftClear = 600; // Clear manhole shaft opening (mm)
+      const frameOuter = 720; // Cast-iron frame vertical collar outer size (60 mm wall each side)
+      const flangeOuter = 880; // Lower flanged rim seated on 1:3 mortar bed (80 mm flange each side)
+      const brickOuter = 940; // Hollow brickwork necking collar (max 3 courses, ≥20.5 MPa)
+      const brickWallH = 150; // 3 courses × 50 mm (wait: sits in sub-base zone below slab bottom y = 0!)
+      const chamberOuter = 1120; // Underground RC manhole chamber outer size
+      const chamberH = 380;
       const subH = 150;
-      const rotY = isNonOrtho ? Math.PI / 5 : 0;
+      const rotY = isNonOrtho ? Math.PI / 4 : 0; // 45° diamond per H 1112 Non-Orthogonal plan
+      const cornerR = 32; // Rounded corners of HK heavy-duty manhole cover & opening (H 1112)
 
-      // Sub-base & surrounding slab edge frame
-      createBoxMm(group, totalW, subH, totalW, m.subBase, { y: mm(-subH / 2), name: 'subbase', label: '150mm Granular Sub-Base' });
+      // Helper: Rounded square 2D path in (x, y) CCW (maps via rotateX(-PI/2) to XZ)
+      const makeRoundedSquarePath = (sizeMm, radiusMm, PathCtor = THREE.Shape, angle = 0) => {
+        const half = sizeMm / 2;
+        const r = Math.min(radiusMm, half * 0.45);
+        const pts = [];
+        const segs = 5;
+        const corners = [
+          [half - r, -half + r, -Math.PI / 2, 0],
+          [half - r, half - r, 0, Math.PI / 2],
+          [-half + r, half - r, Math.PI / 2, Math.PI],
+          [-half + r, -half + r, Math.PI, Math.PI * 1.5],
+        ];
+        for (const [cx, cy, a0, a1] of corners) {
+          for (let s = 0; s <= segs; s++) {
+            const a = a0 + ((a1 - a0) * s) / segs;
+            const px = cx + Math.cos(a) * r;
+            const py = cy + Math.sin(a) * r;
+            pts.push([
+              mm(px * Math.cos(angle) - py * Math.sin(angle)),
+              mm(px * Math.sin(angle) + py * Math.cos(angle)),
+            ]);
+          }
+        }
+        const path = new PathCtor();
+        path.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) path.lineTo(pts[i][0], pts[i][1]);
+        path.closePath();
+        return path;
+      };
+
+      const makeHollowRingGeo = (outerMm, innerMm, heightMm, radiusMm = 20, angle = 0) => {
+        const sh = makeRoundedSquarePath(outerMm, radiusMm, THREE.Shape, angle);
+        const hl = makeRoundedSquarePath(innerMm, Math.max(4, radiusMm - 10), THREE.Path, angle);
+        sh.holes.push(hl);
+        const geo = new THREE.ExtrudeGeometry(sh, { depth: mm(heightMm), bevelEnabled: false });
+        geo.rotateX(-Math.PI / 2);
+        return geo;
+      };
+
+      // Helper: Pierced 150 mm sub-base (does NOT fill across the hollow manhole shaft / brickwork!)
+      const subShape = new THREE.Shape();
+      subShape.moveTo(-mm(totalW / 2), -mm(totalW / 2));
+      subShape.lineTo(mm(totalW / 2), -mm(totalW / 2));
+      subShape.lineTo(mm(totalW / 2), mm(totalW / 2));
+      subShape.lineTo(-mm(totalW / 2), mm(totalW / 2));
+      subShape.closePath();
+      subShape.holes.push(makeRoundedSquarePath(brickOuter, 12, THREE.Path, rotY));
+      const subGeo = new THREE.ExtrudeGeometry(subShape, { depth: mm(subH), bevelEnabled: false });
+      subGeo.rotateX(-Math.PI / 2);
+      addMesh(group, subGeo, m.subBase, {
+        y: mm(-subH),
+        name: 'subbase',
+        label: '150mm Granular Sub-Base (pierced around manhole necking)',
+      });
+
       const surroundMat = new THREE.MeshStandardMaterial({ color: 0xaab0b5, roughness: 0.92, userData: { materialLabel: 'Adjacent Concrete Road Slab' } });
       for (const s of [-1, 1]) {
         // 20mm clean perimeter slot around box_out_slab (zero overlap with 10mm filler or 20mm Detail D sealant!)
@@ -779,7 +839,7 @@ export const SECTION1_EXTENDED_MODELS = [
         createBoxMm(group, boxW, 14, 20, m.sealant, { z: mm(s * (boxW / 2 + 10)), y: mm(slabH - 7.2), name: 'isolation_sealant', label: '20mm Detail D Joint Sealant' });
       }
 
-      // Solid opaque box-out slab by default (use Concrete opacity slider to reveal Ø20 bars & C636 mesh)
+      // Box-out concrete slab pierced cleanly around rounded manhole frame collar (H 1112 Section A-A)
       const boxSlabMat = mats.concreteExposed || m.concretePatch;
       const boxShape = new THREE.Shape();
       boxShape.moveTo(-mm(boxW / 2), -mm(boxW / 2));
@@ -787,61 +847,202 @@ export const SECTION1_EXTENDED_MODELS = [
       boxShape.lineTo(mm(boxW / 2), mm(boxW / 2));
       boxShape.lineTo(-mm(boxW / 2), mm(boxW / 2));
       boxShape.closePath();
-      const hole = new THREE.Path();
-      const coverW = shaftW + 20; // exact match to mh_cover_frame, mortar bed & brick necking
-      const hr = mm(coverW / 2);
-      // Use +rotY in Shape XY so after rotateX(-PI/2) it matches mhGroup.rotation.y = rotY identically!
-      for (let i = 0; i < 4; i++) {
-        const cx = [-hr, hr, hr, -hr][i];
-        const cy = [-hr, -hr, hr, hr][i];
-        const rx = cx * Math.cos(rotY) - cy * Math.sin(rotY);
-        const ry = cx * Math.sin(rotY) + cy * Math.cos(rotY);
-        if (i === 0) hole.moveTo(rx, ry);
-        else hole.lineTo(rx, ry);
-      }
-      hole.closePath();
-      boxShape.holes.push(hole);
+      boxShape.holes.push(makeRoundedSquarePath(frameOuter + 8, cornerR, THREE.Path, rotY));
       const boxGeo = new THREE.ExtrudeGeometry(boxShape, { depth: mm(slabH), bevelEnabled: false });
       boxGeo.rotateX(-Math.PI / 2);
       addMesh(group, boxGeo, boxSlabMat, { name: 'box_out_slab', label: 'Box-Out Concrete Slab (Xmin = 500mm)' });
+      const slabEdgeMat = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.58, depthWrite: false });
+      const boxEdges = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo, 25), slabEdgeMat);
+      boxEdges.name = 'box_out_slab_edges';
+      boxEdges.renderOrder = 3;
+      group.add(boxEdges);
 
-      // Underground manhole chamber stub + max 3 brickwork courses + frame & cover (exact flush fit in opening)
+      // ── Hollow Underground Manhole Chamber + 3-Course Brickwork + Flanged Frame & Double-Triangular Cover (H 1112 Sec A-A) ──
       const mhGroup = new THREE.Group();
       mhGroup.rotation.y = rotY;
-      createBoxMm(mhGroup, shaftW + 300, 320, shaftW + 300, m.subgrade, { y: mm(-subH - 160), name: 'mh_chamber', label: 'Manhole Chamber Top (Ref. CED Std. Drg.)' });
-      createBoxMm(mhGroup, coverW - 2, slabH - 105, coverW - 2, m.brickwork, { y: mm((slabH - 105) / 2), name: 'brick_necking', label: 'Max 3 Courses Brickwork (≥20.5 MPa, 1:3 Mortar)' });
-      createBoxMm(mhGroup, coverW - 2, 20, coverW - 2, m.mortar, { y: mm(slabH - 95), name: 'frame_mortar_bed', label: '1:3 Cement Mortar Frame Bed' });
-      createBoxMm(mhGroup, coverW - 2, 85, coverW - 2, mats.castIron || mats.paintedBlack, { y: mm(slabH - 42.5), name: 'mh_cover_frame', label: 'Cast Iron Manhole Cover & Frame' });
+      const castIronMat = mats.castIron || mats.paintedBlack;
+      const coverMat = new THREE.MeshStandardMaterial({ color: 0x3b3f44, roughness: 0.78, metalness: 0.45, userData: { materialLabel: 'Heavy-Duty Double-Triangular C.I. Cover (BS EN 124 D400)' } });
 
-      // 8× Ø20 corner trimmer bars (BS 4466 Shape 33) at 60±10mm below top surface
+      // Hollow underground RC manhole chamber walls + corbelled/flat top slab directly beneath brickwork (y = -subH-chamberH .. -subH)
+      addMesh(mhGroup, makeHollowRingGeo(chamberOuter, shaftClear + 200, chamberH - 120, 8), m.concreteSlab, {
+        y: mm(-subH - chamberH),
+        name: 'mh_chamber_walls',
+        label: 'Manhole Chamber Hollow Walls (Ref. CED Std. Drg.)',
+      });
+      addMesh(mhGroup, makeHollowRingGeo(chamberOuter, shaftClear, 120, 8), m.concreteSlab, {
+        y: mm(-subH - 120),
+        name: 'mh_chamber_roof',
+        label: 'Manhole Chamber Top Slab w/ Shaft Opening',
+      });
+
+      // Hollow 3 courses of brickwork necking (max 3 courses, ≥20.5 MPa, 1:3 mortar) sitting on chamber top (y = -brickWallH .. 0)
+      const courseH = brickWallH / 3;
+      for (let c = 0; c < 3; c++) {
+        addMesh(mhGroup, makeHollowRingGeo(brickOuter, shaftClear, courseH - 4, 8), m.brickwork, {
+          y: mm(-brickWallH + c * courseH),
+          name: `brick_necking_c${c + 1}`,
+          label: `Brickwork Necking Course ${c + 1}/3 (≥20.5 MPa, 1:3 Mortar)`,
+        });
+        if (c < 2) {
+          addMesh(mhGroup, makeHollowRingGeo(brickOuter - 2, shaftClear + 2, 4, 8), m.mortar, {
+            y: mm(-brickWallH + c * courseH + courseH - 4),
+            name: 'brick_mortar_joint',
+            label: '1:3 Cement Mortar Bed Joint',
+          });
+        }
+      }
+
+      // 1:3 Cement mortar bed directly beneath cast-iron frame flange (y = 0 .. 20)
+      addMesh(mhGroup, makeHollowRingGeo(flangeOuter + 12, shaftClear, 20, cornerR), m.mortar, {
+        y: 0,
+        name: 'frame_mortar_bed',
+        label: '1:3 Cement Mortar Frame Bed (20 mm)',
+      });
+
+      // Flanged cast-iron frame: bottom mounting flange (y = 20..52) + vertical collar (y = 52..slabH)
+      addMesh(mhGroup, makeHollowRingGeo(flangeOuter, shaftClear, 32, cornerR), castIronMat, {
+        y: mm(20),
+        name: 'mh_frame_flange',
+        label: 'Cast Iron Manhole Frame Base Flange (H 1112 Sec A-A)',
+      });
+      addMesh(mhGroup, makeHollowRingGeo(frameOuter, shaftClear, slabH - 52, cornerR), castIronMat, {
+        y: mm(52),
+        name: 'mh_cover_frame',
+        label: 'Cast Iron Manhole Frame Collar',
+      });
+
+      // Double-triangular heavy-duty cast iron cover plates seated inside collar (recessed diagonal split matching H 1111/1112 plan!)
+      const cHalf = mm(shaftClear / 2 - 4);
+      const coverThk = mm(45);
+      const coverY = mm(slabH - 46);
+      const makeTriCoverGeo = (p0, p1, p2) => {
+        const sh = new THREE.Shape();
+        sh.moveTo(p0[0], p0[1]);
+        sh.lineTo(p1[0], p1[1]);
+        sh.lineTo(p2[0], p2[1]);
+        sh.closePath();
+        const geo = new THREE.ExtrudeGeometry(sh, { depth: coverThk, bevelEnabled: true, bevelThickness: mm(2), bevelSize: mm(2), bevelSegments: 1 });
+        geo.rotateX(-Math.PI / 2);
+        return geo;
+      };
+      const splitGap = mm(3.5);
+      addMesh(mhGroup, makeTriCoverGeo([-cHalf, -cHalf + splitGap], [cHalf - splitGap, cHalf], [-cHalf, cHalf]), coverMat, {
+        y: coverY,
+        name: 'mh_cover_tri_a',
+        label: 'Double-Triangular Cast Iron Cover (Half A)',
+      });
+      addMesh(mhGroup, makeTriCoverGeo([-cHalf + splitGap, -cHalf], [cHalf, -cHalf], [cHalf, cHalf - splitGap]), coverMat, {
+        y: coverY,
+        name: 'mh_cover_tri_b',
+        label: 'Double-Triangular Cast Iron Cover (Half B)',
+      });
+
+      // ── 8× Ø20 BS 4466 Shape Code 33 Corner Trimmer Bars (tangential 45° across all 4 corners, 180° end hooks!) ──
+      // Shape Code 33: straight main bar A + 180° semicircular hooks (r = 2d = 40 mm, straight return 4d = 80 mm) at BOTH ends
+      const makeShape33Geo = (straightLenMm, barDiaMm = 20) => {
+        const r = barDiaMm * 1.75; // 35 mm bend radius (70 mm overall hook width so paired bars clear cleanly)
+        const tail = barDiaMm * 4; // 80 mm return leg (4d)
+        const hA = straightLenMm / 2;
+        const pts = [];
+        // Left 180° hook return (from tail end into arc)
+        pts.push(new THREE.Vector3(mm(-hA + tail), 0, mm(r * 2)));
+        pts.push(new THREE.Vector3(mm(-hA), 0, mm(r * 2)));
+        const arcSegs = 8;
+        for (let i = 1; i <= arcSegs; i++) {
+          const a = Math.PI / 2 + (Math.PI * i) / arcSegs; // pi/2 -> 3pi/2
+          pts.push(new THREE.Vector3(mm(-hA + Math.cos(a) * r), 0, mm(r + Math.sin(a) * r)));
+        }
+        // Main straight segment along X from -hA to +hA at z = 0
+        pts.push(new THREE.Vector3(mm(hA), 0, 0));
+        // Right 180° hook arc + return leg
+        for (let i = 1; i <= arcSegs; i++) {
+          const a = -Math.PI / 2 + (Math.PI * i) / arcSegs; // -pi/2 -> +pi/2
+          pts.push(new THREE.Vector3(mm(hA + Math.cos(a) * r), 0, mm(r + Math.sin(a) * r)));
+        }
+        pts.push(new THREE.Vector3(mm(hA - tail), 0, mm(r * 2)));
+        const curve = new THREE.CurvePath();
+        for (let i = 0; i < pts.length - 1; i++) {
+          curve.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+        }
+        return new THREE.TubeGeometry(curve, pts.length * 2, mm(barDiaMm / 2), 8, false);
+      };
+      const shape33Geo = makeShape33Geo(740, 20);
+      const coverHalf = frameOuter / 2; // 360 mm
+      // Tangent bar sits perpendicular to radial corner vector (+1, +1) -> ry = +PI/4 (local +X along (+1,-1), local +Z hooks turn cleanly OUTWARD!)
       for (let i = 0; i < 4; i++) {
         const corner = new THREE.Group();
         corner.rotation.y = (i * Math.PI) / 2;
-        for (const off of [-45, 45]) {
-          createCylMm(corner, 10, 10, 820, m.rebar, {
-            x: mm(shaftW / 2 + 45 + off * 0.65),
-            y: mm(slabH - 60),
-            z: mm(shaftW / 2 + 45 + off * 0.65),
-            ry: -Math.PI / 4,
-            rz: Math.PI / 2,
-            name: 'corner_trimmer_bar_20',
-            label: '2 Nos. Ø20 Corner Bar (Shape 33, 60±10 cover)',
-          }, 8);
+        for (const diagOffset of [60, 155]) {
+          // 95 mm c/c spacing prevents inner hook (70 mm) from touching outer bar; >=50 mm clear of frame collar
+          const cx = coverHalf + diagOffset * 0.7071;
+          const cz = coverHalf + diagOffset * 0.7071;
+          const bar = new THREE.Mesh(shape33Geo, m.rebar);
+          bar.position.set(mm(cx), mm(slabH - 60), mm(cz));
+          bar.rotation.y = Math.PI / 4;
+          bar.castShadow = true;
+          bar.receiveShadow = true;
+          bar.name = 'corner_trimmer_bar_20';
+          bar.userData.label = 'Ø20 Corner Trimmer Bar (BS 4466 Shape 33, 60±10 cover)';
+          bar.userData.dimsMm = 'Ø20 × ~1150 mm (2× 180° hooks)';
+          bar.userData.materialName = 'High-Yield Deformed Bar (Grade 460/500)';
+          corner.add(bar);
         }
         mhGroup.add(corner);
       }
       group.add(mhGroup);
 
-      // Top C636 fabric mesh layer (non-orthogonal layout per H 1112 Note 2)
+      // Top C636 fabric mesh layer (non-orthogonal layout per H 1112 Note 2), trimmed cleanly around manhole opening!
       if (isNonOrtho) {
-        addFabricMeshMm(group, -boxW / 2 + 60, boxW / 2 - 60, -boxW / 2 + 60, boxW / 2 - 60, slabH - 42, 200, 200, 8, m.rebar, 'c636_fabric_mesh', 'Top Layer C636 Fabric Mesh (H 1112 Note 2)');
+        const meshY = slabH - 42;
+        const mMin = -boxW / 2 + 60;
+        const mMax = boxW / 2 - 60;
+        const keepOutR = frameOuter / 2 + 35;
+        const cosR = Math.cos(-rotY);
+        const sinR = Math.sin(-rotY);
+        const isInsideOpening = (wx, wz) => {
+          const lx = wx * cosR + wz * sinR;
+          const lz = -wx * sinR + wz * cosR;
+          return Math.abs(lx) < keepOutR && Math.abs(lz) < keepOutR;
+        };
+        const emitClippedRod = (axis, fixedCoord) => {
+          const step = 20;
+          let runStart = null;
+          for (let c = mMin; c <= mMax; c += step) {
+            const wx = axis === 'x' ? c : fixedCoord;
+            const wz = axis === 'x' ? fixedCoord : c;
+            const blocked = isInsideOpening(wx, wz);
+            if (!blocked && runStart === null) {
+              runStart = c;
+            } else if ((blocked || c + step > mMax) && runStart !== null) {
+              const runEnd = blocked ? c - step : mMax;
+              if (runEnd - runStart > 40) {
+                const len = runEnd - runStart;
+                const mid = (runStart + runEnd) / 2;
+                createCylMm(group, 4, 4, len, m.rebar, {
+                  x: mm(axis === 'x' ? mid : fixedCoord),
+                  y: mm(meshY),
+                  z: mm(axis === 'x' ? fixedCoord : mid),
+                  rx: axis === 'z' ? Math.PI / 2 : 0,
+                  rz: axis === 'x' ? Math.PI / 2 : 0,
+                  name: 'c636_fabric_mesh',
+                  label: 'Top Layer C636 Fabric Mesh (trimmed at opening, H 1112 Note 2)',
+                }, 6);
+              }
+              runStart = null;
+            }
+          }
+        };
+        for (let coord = mMin; coord <= mMax; coord += 200) {
+          emitClippedRod('x', coord);
+          emitClippedRod('z', coord);
+        }
       }
 
-      group.position.y = mm(subH + 320);
+      group.position.y = mm(subH + chamberH);
       return {
         group,
-        dimensionsMm: { length: totalW, width: totalW, height: slabH + subH + 320 },
-        summary: `H 1111/1112 · ${isNonOrtho ? 'Non-Orthogonal w/ C636' : 'Orthogonal'} · 8× Ø20 bars · ${slabH}mm slab`,
+        dimensionsMm: { length: totalW, width: totalW, height: slabH + subH + chamberH },
+        summary: `H 1111/1112 · ${isNonOrtho ? 'Non-Orthogonal w/ C636' : 'Orthogonal'} · 8× Ø20 Shape 33 · ${slabH}mm slab`,
       };
     },
   },
