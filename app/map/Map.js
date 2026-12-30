@@ -14,6 +14,7 @@ import { useI18n } from '../components/I18nProvider';
 import { loadLayerData, renderLayerData, applyVisibilityOverlays } from './layerDataManager';
 import { buildTrafficLightPreviewHtmlForRefname } from './svgShapes';
 import { setRawLineSelection } from './rendererLine';
+import { exportActiveLayersToDxf, downloadDxfFile } from './exportDxf';
 import './map.css';
 
 const BASEMAP_LABEL_SOURCE_ID = 'geodata-basemap-labels';
@@ -237,6 +238,9 @@ export default function Map() {
     const [coordInput, setCoordInput] = useState('114.1694,22.3193');
     const [panError, setPanError] = useState('');
     const [cursorCoordsHK, setCursorCoordsHK] = useState(null);
+    const [isExportingDxf, setIsExportingDxf] = useState(false);
+    const [exportDxfStatus, setExportDxfStatus] = useState(null);
+    const [exportViewportOnly, setExportViewportOnly] = useState(true);
     const isLocalDataSource = typeof process !== 'undefined' && process.env && process.env.NEXT_PUBLIC_DATA_SOURCE === 'local';
     const dataLoadMinZoom = isLocalDataSource ? 15 : 18;
     const isDarkMode = isBasemapDarkMode(basemapStyleMode);
@@ -973,6 +977,49 @@ export default function Map() {
         setElevationFilter(value);
     }
 
+    const handleExportDxf = useCallback(async () => {
+        if (activeLayers.size === 0 || isExportingDxf) return;
+        setIsExportingDxf(true);
+        setExportDxfStatus(null);
+        try {
+            const bounds = exportViewportOnly && mapInstanceRef.current
+                ? mapInstanceRef.current.getBounds()
+                : null;
+            const { dxfString, stats } = await exportActiveLayersToDxf({
+                activeLayers,
+                layerDataMap: layerDataRef.current,
+                bounds,
+                elevationFilter,
+                showTsAbvSymbols,
+                tsAbvSymbolScale,
+                clipToBounds: exportViewportOnly,
+            });
+            if (stats.entities === 0) {
+                setExportDxfStatus({
+                    type: 'warning',
+                    message: t('No loaded features to export. Zoom in to load layer data first.'),
+                });
+                return;
+            }
+            downloadDxfFile(dxfString);
+            const missingNote = stats.missingSvgs.length > 0
+                ? ` (${stats.missingSvgs.length} fallback)`
+                : '';
+            setExportDxfStatus({
+                type: 'success',
+                message: `${stats.entities} entities · ${stats.layers} layers${missingNote}`,
+            });
+        } catch (err) {
+            console.error('Failed to export DXF:', err);
+            setExportDxfStatus({
+                type: 'error',
+                message: t('Failed to export DXF.'),
+            });
+        } finally {
+            setIsExportingDxf(false);
+        }
+    }, [activeLayers, elevationFilter, exportViewportOnly, isExportingDxf, showTsAbvSymbols, tsAbvSymbolScale, t]);
+
     const handleSelectBuild = (date) => {
         setSelectedBuildDate(date);
         setMvtBuildDate(date);
@@ -1016,6 +1063,11 @@ export default function Map() {
                     availableBuilds={availableBuilds}
                     selectedBuildDate={selectedBuildDate}
                     onSelectBuild={handleSelectBuild}
+                    onExportDxf={handleExportDxf}
+                    isExportingDxf={isExportingDxf}
+                    exportDxfStatus={exportDxfStatus}
+                    exportViewportOnly={exportViewportOnly}
+                    onToggleExportViewportOnly={setExportViewportOnly}
                 />
 
                 <main className="map-main">
