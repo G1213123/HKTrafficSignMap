@@ -1200,29 +1200,29 @@ export const SECTION1_EXTENDED_MODELS = [
       const widthZ = 1400;
       const depthBelow = 350;
 
-      // Vibrant high-contrast color coding strictly for H 1123D–1131B:
-      //   Existing (undisturbed) = cool muted slate/grey tones
-      //   Reinstated / Put back  = vibrant orange / amber / cyan / teal / gold
+      // Clean two-hue color coding strictly for H 1123D–1131B:
+      //   Existing (undisturbed) = cool slate-grey hue (stepped by lightness)
+      //   Reinstated / Put back  = single vibrant orange hue (stepped by lightness)
       const trm = {
-        // Existing undisturbed pavement flanks
-        existSlab: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88, userData: { materialLabel: 'EXISTING Concrete Slab (Undisturbed)' } }),
-        existWearing: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88, userData: { materialLabel: 'EXISTING Bituminous Wearing Course' } }),
-        existBase: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9, userData: { materialLabel: 'EXISTING Bituminous Base Course' } }),
-        existRoadBase: new THREE.MeshStandardMaterial({ color: 0x526070, roughness: 0.92, userData: { materialLabel: 'EXISTING Bituminous Road-Base' } }),
-        existSubBase: new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.94, userData: { materialLabel: 'EXISTING Granular Sub-Base' } }),
-        existSubgrade: new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.96, userData: { materialLabel: 'EXISTING Undisturbed Subgrade' } }),
-        // Reinstated / new trench zones (vibrant!)
+        // Existing undisturbed pavement flanks (slate-grey hue)
+        existSlab: new THREE.MeshStandardMaterial({ color: 0x728296, roughness: 0.88, userData: { materialLabel: 'EXISTING Concrete Slab (Undisturbed)' } }),
+        existWearing: new THREE.MeshStandardMaterial({ color: 0x3b4858, roughness: 0.88, userData: { materialLabel: 'EXISTING Bituminous Wearing Course' } }),
+        existBase: new THREE.MeshStandardMaterial({ color: 0x4b5b6e, roughness: 0.9, userData: { materialLabel: 'EXISTING Bituminous Base Course' } }),
+        existRoadBase: new THREE.MeshStandardMaterial({ color: 0x5d6e82, roughness: 0.92, userData: { materialLabel: 'EXISTING Bituminous Road-Base' } }),
+        existSubBase: new THREE.MeshStandardMaterial({ color: 0x8c99a8, roughness: 0.94, userData: { materialLabel: 'EXISTING Granular Sub-Base' } }),
+        existSubgrade: new THREE.MeshStandardMaterial({ color: 0x526070, roughness: 0.96, userData: { materialLabel: 'EXISTING Undisturbed Subgrade' } }),
+        // Reinstated / put-back trench zones (single orange hue, stepped shades)
         reinstSlabSolid: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.72, userData: { materialLabel: 'REINSTATED Concrete Slab (New)' } }),
         reinstSlabXray: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.72, transparent: true, opacity: 0.76, depthWrite: false, userData: { materialLabel: 'REINSTATED Concrete Slab (New)' } }),
         reinstWearing: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.78, userData: { materialLabel: 'REINSTATED Wearing Course (New)' } }),
-        reinstBase: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.82, userData: { materialLabel: 'REINSTATED Base Course (New)' } }),
+        reinstBase: new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.82, userData: { materialLabel: 'REINSTATED Base Course (New)' } }),
         reinstRoadBase: new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.86, userData: { materialLabel: 'REINSTATED Bituminous Road-Base (New)' } }),
-        reinstSubBase: new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.88, userData: { materialLabel: 'REINSTATED Granular Sub-Base (New)' } }),
-        trenchBackfill: new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.92, userData: { materialLabel: 'COMPACTED Trench Backfill (Put Back)' } }),
-        tempCap: new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.75, userData: { materialLabel: 'TEMPORARY Reinstatement Cap (H 1123D)' } }),
-        // H 1131B Paving Unit zones
+        reinstSubBase: new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.88, userData: { materialLabel: 'REINSTATED Granular Sub-Base (New)' } }),
+        trenchBackfill: new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.92, userData: { materialLabel: 'COMPACTED Trench Backfill (Put Back)' } }),
+        tempCap: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.75, userData: { materialLabel: 'TEMPORARY Reinstatement Cap (H 1123D)' } }),
+        // H 1131B Paving Unit zones (same two-hue scheme)
         paverExist: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.86, userData: { materialLabel: 'EXISTING Undisturbed Paving Units (H 1131B)' } }),
-        paverRelaid: new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.78, userData: { materialLabel: 'PUT BACK — Zone W Taken Up & Relaid (H 1131B)' } }),
+        paverRelaid: new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.78, userData: { materialLabel: 'PUT BACK — Zone W Taken Up & Relaid (H 1131B)' } }),
         paverTrench: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.78, userData: { materialLabel: 'REINSTATED — Trench Opening Paving Units (H 1131B)' } }),
       };
 
