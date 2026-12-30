@@ -25,7 +25,6 @@ const CATEGORY_ORDER = [
   'Roadside Infrastructure & Pits',
   'Traffic Signs & Street Name Plates',
   'Traffic Lights',
-  'Multi-Item Assembly',
 ];
 
 const categoryRank = (cat) => {
@@ -46,7 +45,6 @@ export const HYD_MODELS = [
   ...DRAW_PIT_MODELS,
   ...TRAFFIC_SIGN_MODELS,
   ...TRAFFIC_LIGHT_MODELS,
-  ...STREETSCAPE_ASSEMBLY_MODELS,
 ]
   .filter((m) => !m.hidden)
   .sort((a, b) => categoryRank(a.category) - categoryRank(b.category));
