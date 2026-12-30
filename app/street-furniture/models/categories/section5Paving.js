@@ -1338,6 +1338,9 @@ export const SECTION5_PAVING_MODELS = [
       const footW = isSlope ? 1000 : 700;
       const halfFootW = footW / 2;
       const tan25 = Math.tan((25 * Math.PI) / 180);
+      // H 5104B CAD profile: 25×25 front top chamfer + 25×125 back top taper down to mulch top
+      const backTaperH = Math.min(125, Math.max(60, expH - 120));
+      const mulchTopY = wallTopY - backTaperH;
 
       // Build RC profile directly in world (Z, Y): +Z = front footway, -Z = back planter soil
       let wallPts;
@@ -1345,23 +1348,30 @@ export const SECTION5_PAVING_MODELS = [
       let frontFaceZAt;
 
       if (!isSlope) {
-        // Vertical RC Wall: footing Z in [-350, +350], stem Z in [+100, +350], heel extends behind to -350
-        stemBackZ = 100;
-        frontFaceZAt = () => 350;
+        // Vertical RC Wall (H 5104B CAD): footing Z in [-350, +350], 50 mm front toe,
+        // 250 mm stem Z in [+50, +300], 400 mm rear heel [-350..+50],
+        // 25×25 front top chamfer & 25×125 back top taper to mulch.
+        stemBackZ = 50;
+        frontFaceZAt = () => 300;
         wallPts = [
           [-350, 0],
           [350, 0],
-          [350, wallTopY - 25],
-          [325, wallTopY],
-          [100, wallTopY],
-          [100, footH],
+          [350, footH],
+          [300, footH],
+          [300, wallTopY - 25],
+          [275, wallTopY],
+          [75, wallTopY],
+          [50, mulchTopY],
+          [50, footH],
           [-350, footH],
         ];
       } else {
-        // Sloping RC Wall: footing Z in [-500, +500], back face at Z = -450, 250 mm top [-450..-200], 25° front batter
+        // Sloping RC Wall (H 5104B CAD): footing Z in [-500, +500], stem back face Z = -450,
+        // 250 mm top [-450..-200] (200 mm flat), 25×25 front chamfer, 25×125 back taper to mulch,
+        // 25° front batter toward +Z footway.
         stemBackZ = -450;
         frontFaceZAt = (y) => -200 + (wallTopY - 25 - y) * tan25;
-        const zToe = Math.min(460, frontFaceZAt(footH));
+        const zToe = Math.min(450, frontFaceZAt(footH));
         wallPts = [
           [-500, 0],
           [500, 0],
@@ -1369,7 +1379,8 @@ export const SECTION5_PAVING_MODELS = [
           [zToe, footH],
           [-200, wallTopY - 25],
           [-225, wallTopY],
-          [-450, wallTopY],
+          [-425, wallTopY],
+          [-450, mulchTopY],
           [-450, footH],
           [-500, footH],
         ];
@@ -1385,7 +1396,7 @@ export const SECTION5_PAVING_MODELS = [
       // T12 @ 200 c/c reinforcement cage (40 mm cover)
       const bars = Math.max(2, Math.floor((len - 120) / 200));
       const backBarZ = stemBackZ + 46;
-      const frontTopBarZ = isSlope ? -246 : 304;
+      const frontTopBarZ = isSlope ? -246 : 254;
       for (let i = 0; i <= bars; i++) {
         const x = -len / 2 + 60 + (i / bars) * (len - 120);
         // Bottom & top footing bars along Z
@@ -1399,24 +1410,38 @@ export const SECTION5_PAVING_MODELS = [
             materialName: 'High-Yield Steel (T12)',
           });
         }
-        // Vertical back stem starter bar
-        const vBarLen = wallTopY - 92;
-        createCylMm(group, 6, 6, vBarLen, lm.rebar, {
+        // Vertical back stem starter bar (follows 25×125 back top taper to keep 40 mm cover)
+        const vBarLowLen = mulchTopY - 46;
+        createCylMm(group, 6, 6, vBarLowLen, lm.rebar, {
           x: mm(x),
-          y: mm(46 + vBarLen / 2),
+          y: mm(46 + vBarLowLen / 2),
           z: mm(backBarZ),
           label: 'T12 @ 200 c/c Vertical Starter Bar',
-          dimsMm: `Ø12 × ${vBarLen} mm`,
+          dimsMm: `Ø12 × ${Math.round(vBarLowLen)} mm`,
+          materialName: 'High-Yield Steel (T12)',
+        });
+        const bTopY = wallTopY - 56;
+        const bdY = bTopY - mulchTopY;
+        const bdZ = 25 * (bdY / backTaperH);
+        const bTopLen = Math.hypot(bdY, bdZ);
+        createCylMm(group, 6, 6, bTopLen, lm.rebar, {
+          x: mm(x),
+          y: mm((mulchTopY + bTopY) / 2),
+          z: mm(backBarZ + bdZ / 2),
+          rx: Math.atan2(bdZ, bdY),
+          label: 'T12 @ 200 c/c Back Taper Bend',
+          dimsMm: `Ø12 × ${Math.round(bTopLen)} mm`,
           materialName: 'High-Yield Steel (T12)',
         });
         // Front stem bar (vertical or sloped 25° parallel to batter)
         if (!isSlope) {
-          createCylMm(group, 6, 6, vBarLen, lm.rebar, {
+          const vFrontLen = wallTopY - 98;
+          createCylMm(group, 6, 6, vFrontLen, lm.rebar, {
             x: mm(x),
-            y: mm(46 + vBarLen / 2),
+            y: mm(46 + vFrontLen / 2),
             z: mm(frontTopBarZ),
             label: 'T12 @ 200 c/c Front Vertical Bar',
-            dimsMm: `Ø12 × ${vBarLen} mm`,
+            dimsMm: `Ø12 × ${vFrontLen} mm`,
             materialName: 'High-Yield Steel (T12)',
           });
         } else {
@@ -1440,10 +1465,11 @@ export const SECTION5_PAVING_MODELS = [
       }
       // Horizontal distribution bars
       for (const hy of [58, footH - 58, footH + stemH * 0.42, wallTopY - 70]) {
+        const hz = hy > mulchTopY ? backBarZ + 25 + 12 : backBarZ + 12;
         createCylMm(group, 6, 6, len - 100, lm.rebar, {
           x: 0,
           y: mm(hy),
-          z: mm(backBarZ + 12),
+          z: mm(hz),
           rz: Math.PI / 2,
           label: 'T12 @ 200 c/c Distribution Bar',
           dimsMm: `Ø12 × ${len - 100} mm`,
@@ -1506,21 +1532,14 @@ export const SECTION5_PAVING_MODELS = [
           materialName: 'Dry Sand-Cement Mix',
         }
       );
-      const subBasePts = isSlope
-        ? [
-            [zStemBase, footH],
-            [halfFootW, footH],
-            [halfFootW, 0],
-            [fwEndZ, 0],
-            [fwEndZ, fglY - 85],
-            [zSubTop, fglY - 85],
-          ]
-        : [
-            [halfFootW, 0],
-            [fwEndZ, 0],
-            [fwEndZ, fglY - 85],
-            [halfFootW, fglY - 85],
-          ];
+      const subBasePts = [
+        [zStemBase, footH],
+        [halfFootW, footH],
+        [halfFootW, 0],
+        [fwEndZ, 0],
+        [fwEndZ, fglY - 85],
+        [zSubTop, fglY - 85],
+      ];
       createExtrudedZYProfileMm(group, subBasePts, len, lm.subBase, {
         name: 'front_sub_base',
         label: 'Granular Sub-Base & Formation Fill',
@@ -1550,7 +1569,6 @@ export const SECTION5_PAVING_MODELS = [
           materialName: 'Compacted CDG',
         }
       );
-      const mulchTopY = wallTopY - 25;
       const mulchBotY = mulchTopY - 50;
       const soilH = Math.max(120, mulchBotY - fglY);
       createBoxMm(group, len, soilH, backSoilW, lm.soil, {
