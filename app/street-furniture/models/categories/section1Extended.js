@@ -937,14 +937,14 @@ export const SECTION1_EXTENDED_MODELS = [
         label: 'Double-Triangular Cast Iron Cover (Half B)',
       });
 
-      // ── 8× Ø20 BS 4466 Shape Code 33 Corner Trimmer Bars (tangential 45° across all 4 corners, 180° end hooks!) ──
+      // ── 8× Ø20 BS 4466 Shape Code 33 Corner Trimmer Bars (tangential 45°, 180° hooks bending DOWNWARD into slab!) ──
       // Shape Code 33: straight main bar A + 180° semicircular hooks (r = 2d = 40 mm, straight return 4d = 80 mm) at BOTH ends
       const makeShape33Geo = (straightLenMm, barDiaMm = 20) => {
-        const r = barDiaMm * 1.75; // 35 mm bend radius (70 mm overall hook width so paired bars clear cleanly)
+        const r = barDiaMm * 2; // exact BS 4466 2d = 40 mm bend radius
         const tail = barDiaMm * 4; // 80 mm return leg (4d)
         const hA = straightLenMm / 2;
         const pts = [];
-        // Left 180° hook return (from tail end into arc)
+        // Hooks drawn along +Z here; rotating +PI/2 around X points both 180° hooks cleanly DOWNWARD (-Y) into the slab!
         pts.push(new THREE.Vector3(mm(-hA + tail), 0, mm(r * 2)));
         pts.push(new THREE.Vector3(mm(-hA), 0, mm(r * 2)));
         const arcSegs = 8;
@@ -968,22 +968,25 @@ export const SECTION1_EXTENDED_MODELS = [
       };
       const shape33Geo = makeShape33Geo(740, 20);
       const coverHalf = frameOuter / 2; // 360 mm
-      // Tangent bar sits perpendicular to radial corner vector (+1, +1) -> ry = +PI/4 (local +X along (+1,-1), local +Z hooks turn cleanly OUTWARD!)
+      // Tangent bar sits perpendicular to radial corner vector (+1, +1) -> ry = +PI/4;
+      // rx = +PI/2 flips hooks from +Z straight DOWNWARD (-Y) inside the concrete slab depth!
       for (let i = 0; i < 4; i++) {
         const corner = new THREE.Group();
         corner.rotation.y = (i * Math.PI) / 2;
-        for (const diagOffset of [60, 155]) {
-          // 95 mm c/c spacing prevents inner hook (70 mm) from touching outer bar; >=50 mm clear of frame collar
+        for (const diagOffset of [55, 115]) {
+          // 60 mm c/c spacing (40 mm clear gap between parallel Ø20 bars; vertical hooks never clash!)
           const cx = coverHalf + diagOffset * 0.7071;
           const cz = coverHalf + diagOffset * 0.7071;
           const bar = new THREE.Mesh(shape33Geo, m.rebar);
           bar.position.set(mm(cx), mm(slabH - 60), mm(cz));
+          bar.rotation.order = 'YXZ';
           bar.rotation.y = Math.PI / 4;
+          bar.rotation.x = Math.PI / 2;
           bar.castShadow = true;
           bar.receiveShadow = true;
           bar.name = 'corner_trimmer_bar_20';
           bar.userData.label = 'Ø20 Corner Trimmer Bar (BS 4466 Shape 33, 60±10 cover)';
-          bar.userData.dimsMm = 'Ø20 × ~1150 mm (2× 180° hooks)';
+          bar.userData.dimsMm = 'Ø20 × ~1150 mm (2× 180° downward hooks)';
           bar.userData.materialName = 'High-Yield Deformed Bar (Grade 460/500)';
           corner.add(bar);
         }
@@ -991,50 +994,60 @@ export const SECTION1_EXTENDED_MODELS = [
       }
       group.add(mhGroup);
 
-      // Top C636 fabric mesh layer (non-orthogonal layout per H 1112 Note 2), trimmed cleanly around manhole opening!
+      // Top C636 fabric mesh layer (non-orthogonal layout per H 1112 Note 2),
+      // analytically clipped cleanly OUTSIDE the manhole frame & flange (zero protrusion!)
       if (isNonOrtho) {
         const meshY = slabH - 42;
         const mMin = -boxW / 2 + 60;
         const mMax = boxW / 2 - 60;
-        const keepOutR = frameOuter / 2 + 35;
+        // Exact clearance outside 45°-rotated cast-iron frame base flange (flangeOuter = 880 -> half = 440 + 18 mm cover)
+        const keepOutR = flangeOuter / 2 + 18;
         const cosR = Math.cos(-rotY);
         const sinR = Math.sin(-rotY);
-        const isInsideOpening = (wx, wz) => {
-          const lx = wx * cosR + wz * sinR;
-          const lz = -wx * sinR + wz * cosR;
-          return Math.abs(lx) < keepOutR && Math.abs(lz) < keepOutR;
-        };
-        const emitClippedRod = (axis, fixedCoord) => {
-          const step = 20;
-          let runStart = null;
-          for (let c = mMin; c <= mMax; c += step) {
-            const wx = axis === 'x' ? c : fixedCoord;
-            const wz = axis === 'x' ? fixedCoord : c;
-            const blocked = isInsideOpening(wx, wz);
-            if (!blocked && runStart === null) {
-              runStart = c;
-            } else if ((blocked || c + step > mMax) && runStart !== null) {
-              const runEnd = blocked ? c - step : mMax;
-              if (runEnd - runStart > 40) {
-                const len = runEnd - runStart;
-                const mid = (runStart + runEnd) / 2;
-                createCylMm(group, 4, 4, len, m.rebar, {
-                  x: mm(axis === 'x' ? mid : fixedCoord),
-                  y: mm(meshY),
-                  z: mm(axis === 'x' ? fixedCoord : mid),
-                  rx: axis === 'z' ? Math.PI / 2 : 0,
-                  rz: axis === 'x' ? Math.PI / 2 : 0,
-                  name: 'c636_fabric_mesh',
-                  label: 'Top Layer C636 Fabric Mesh (trimmed at opening, H 1112 Note 2)',
-                }, 6);
-              }
-              runStart = null;
+        // Analytically find parameter interval [t0, t1] along rod where it lies inside the rotated square |lx|<=R && |lz|<=R
+        const clipAxisRod = (axis, fixedCoord) => {
+          let tLow = -Infinity;
+          let tHigh = Infinity;
+          // Evaluate line p(t) = (t, fixed) [axis='x'] or (fixed, t) [axis='z'] in mhGroup local coords
+          const lx0 = axis === 'x' ? -fixedCoord * sinR : fixedCoord * cosR;
+          const dlx = axis === 'x' ? cosR : -sinR;
+          const lz0 = axis === 'x' ? fixedCoord * cosR : fixedCoord * sinR;
+          const dlz = axis === 'x' ? sinR : cosR;
+          for (const [c0, dc] of [[lx0, dlx], [lz0, dlz]]) {
+            if (Math.abs(dc) < 1e-8) {
+              if (Math.abs(c0) >= keepOutR) return [[mMin, mMax]];
+            } else {
+              const a = (-keepOutR - c0) / dc;
+              const b = (keepOutR - c0) / dc;
+              tLow = Math.max(tLow, Math.min(a, b));
+              tHigh = Math.min(tHigh, Math.max(a, b));
             }
+          }
+          if (tLow >= tHigh) return [[mMin, mMax]];
+          const segs = [];
+          if (tLow > mMin + 10) segs.push([mMin, Math.min(mMax, tLow)]);
+          if (tHigh < mMax - 10) segs.push([Math.max(mMin, tHigh), mMax]);
+          return segs;
+        };
+        const emitRod = (axis, fixedCoord) => {
+          for (const [runStart, runEnd] of clipAxisRod(axis, fixedCoord)) {
+            const len = runEnd - runStart;
+            if (len < 30) continue;
+            const mid = (runStart + runEnd) / 2;
+            createCylMm(group, 4, 4, len, m.rebar, {
+              x: mm(axis === 'x' ? mid : fixedCoord),
+              y: mm(meshY),
+              z: mm(axis === 'x' ? fixedCoord : mid),
+              rx: axis === 'z' ? Math.PI / 2 : 0,
+              rz: axis === 'x' ? Math.PI / 2 : 0,
+              name: 'c636_fabric_mesh',
+              label: 'Top Layer C636 Fabric Mesh (cut clear of manhole frame, H 1112 Note 2)',
+            }, 6);
           }
         };
         for (let coord = mMin; coord <= mMax; coord += 200) {
-          emitClippedRod('x', coord);
-          emitClippedRod('z', coord);
+          emitRod('x', coord);
+          emitRod('z', coord);
         }
       }
 
