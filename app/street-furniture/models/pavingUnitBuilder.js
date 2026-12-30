@@ -508,10 +508,37 @@ export function addPavingBlockFootwayMm(
   let inZ0 = zMinMm;
   let inZ1 = zMaxMm;
   const hasBorder = (edge) => borderEdges.includes(edge);
-  if (hasBorder('zMin') && zMaxMm - zMinMm > 260) inZ0 += 100;
-  if (hasBorder('zMax') && zMaxMm - zMinMm > 260) inZ1 -= 100;
-  if (hasBorder('xMin') && xMaxMm - xMinMm > 260) inX0 += 100;
-  if (hasBorder('xMax') && xMaxMm - xMinMm > 260) inX1 -= 100;
+
+  // Rearrange border course width (100..199.9 mm soldier course when remainder exists)
+  // so the inner herringbone/stretcher field spans an exact multiple of 100 mm and
+  // NO cut paver is ever narrower than half length (100 mm nominal).
+  const modRem = (v) => {
+    const r = ((v % mod) + mod) % mod;
+    return r < 1 || mod - r < 1 ? 0 : r;
+  };
+
+  if (zMaxMm - zMinMm > 260) {
+    const remZ = modRem(zMaxMm - zMinMm);
+    if (hasBorder('zMin') && hasBorder('zMax')) {
+      inZ0 += mod + remZ;
+      inZ1 -= mod;
+    } else if (hasBorder('zMin')) {
+      inZ0 += mod + remZ;
+    } else if (hasBorder('zMax')) {
+      inZ1 -= mod + remZ;
+    }
+  }
+  if (xMaxMm - xMinMm > 260) {
+    const remX = modRem(xMaxMm - xMinMm);
+    if (hasBorder('xMin') && hasBorder('xMax')) {
+      inX0 += mod + remX;
+      inX1 -= mod;
+    } else if (hasBorder('xMin')) {
+      inX0 += mod + remX;
+    } else if (hasBorder('xMax')) {
+      inX1 -= mod + remX;
+    }
+  }
 
   const blockColor = (seedA, seedB) => {
     const h1 = hash2(seedA, seedB);
@@ -555,15 +582,21 @@ export function addPavingBlockFootwayMm(
   };
 
   const emitHorizontalBorder = (z0, z1, rowSeed) => {
-    const startX = Math.floor(xMinMm / 200) * 200;
-    for (let x = startX; x < xMaxMm; x += 200) {
-      emitClippedBlock(x, x + 200, z0, z1, xMinMm, xMaxMm, z0, z1, x, rowSeed);
+    // Use 100 mm-wide soldier blocks whenever the border absorbs a remainder (>105 mm),
+    // or classic 200 mm-wide header/stretcher blocks at standard 100 mm width.
+    const stepX = z1 - z0 > 105 ? mod : mod * 2;
+    const cols = Math.ceil((xMaxMm - xMinMm) / stepX);
+    for (let c = 0; c < cols; c++) {
+      const bx0 = xMinMm + c * stepX;
+      emitClippedBlock(bx0, bx0 + stepX, z0, z1, xMinMm, xMaxMm, z0, z1, c * 19 + 3, rowSeed);
     }
   };
   const emitVerticalBorder = (x0, x1, colSeed) => {
-    const startZ = Math.floor(inZ0 / 200) * 200;
-    for (let z = startZ; z < inZ1; z += 200) {
-      emitClippedBlock(x0, x1, z, z + 200, x0, x1, inZ0, inZ1, colSeed, z);
+    const stepZ = x1 - x0 > 105 ? mod : mod * 2;
+    const rows = Math.ceil((inZ1 - inZ0) / stepZ);
+    for (let r = 0; r < rows; r++) {
+      const bz0 = inZ0 + r * stepZ;
+      emitClippedBlock(x0, x1, bz0, bz0 + stepZ, x0, x1, inZ0, inZ1, colSeed, r * 19 + 7);
     }
   };
   if (inZ0 > zMinMm) emitHorizontalBorder(zMinMm, inZ0, 911);
@@ -571,33 +604,32 @@ export function addPavingBlockFootwayMm(
   if (inX0 > xMinMm) emitVerticalBorder(xMinMm, inX0, 823);
   if (inX1 < xMaxMm) emitVerticalBorder(inX1, xMaxMm, 887);
 
+  // Anchor the inner paving grid cleanly to (inX0, inZ0) so border joints never create slivers
+  const originX = inX0;
+  const originZ = inZ0;
+  const nCols = Math.ceil((inX1 - originX) / mod);
+  const nRows = Math.ceil((inZ1 - originZ) / mod);
+
   if (pattern === 'stretcher') {
-    const r0 = Math.floor(inZ0 / mod);
-    const r1 = Math.ceil(inZ1 / mod);
-    for (let r = r0; r < r1; r++) {
+    for (let r = 0; r < nRows; r++) {
       const xShift = (r & 1) !== 0 ? mod : 0;
-      const c0 = Math.floor((inX0 - xShift) / (mod * 2));
-      const c1 = Math.ceil((inX1 - xShift) / (mod * 2));
-      for (let c = c0; c < c1; c++) {
-        const bx0 = c * mod * 2 + xShift;
-        const bz0 = r * mod;
+      const bz0 = originZ + r * mod;
+      const cStart = xShift > 0 ? -1 : 0;
+      for (let c = cStart; c < Math.ceil((inX1 - originX - xShift) / (mod * 2)) + 1; c++) {
+        const bx0 = originX + c * mod * 2 + xShift;
         emitClippedBlock(bx0, bx0 + mod * 2, bz0, bz0 + mod, inX0, inX1, inZ0, inZ1, c * 13 + 7, r * 29 + 3);
       }
     }
   } else {
-    const cMin = Math.floor(inX0 / mod) - 2;
-    const cMax = Math.ceil(inX1 / mod) + 1;
-    const rMin = Math.floor(inZ0 / mod) - 2;
-    const rMax = Math.ceil(inZ1 / mod) + 1;
-    for (let r = rMin; r <= rMax; r++) {
-      for (let c = cMin; c <= cMax; c++) {
+    for (let r = -2; r <= nRows + 1; r++) {
+      for (let c = -2; c <= nCols + 1; c++) {
         const m = ((c + r) % 4 + 4) % 4;
         if (m === 0) {
           emitClippedBlock(
-            c * mod,
-            (c + 2) * mod,
-            r * mod,
-            (r + 1) * mod,
+            originX + c * mod,
+            originX + (c + 2) * mod,
+            originZ + r * mod,
+            originZ + (r + 1) * mod,
             inX0,
             inX1,
             inZ0,
@@ -607,10 +639,10 @@ export function addPavingBlockFootwayMm(
           );
         } else if (m === 2) {
           emitClippedBlock(
-            c * mod,
-            (c + 1) * mod,
-            r * mod,
-            (r + 2) * mod,
+            originX + c * mod,
+            originX + (c + 1) * mod,
+            originZ + r * mod,
+            originZ + (r + 2) * mod,
             inX0,
             inX1,
             inZ0,
