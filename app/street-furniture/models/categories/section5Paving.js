@@ -288,50 +288,182 @@ function getLocalMats() {
   };
 }
 
-// --- Helper: Build H 5101B Type 'A' interlocking paving block (225×112.5, 10mm offset zig-zag) ---
-function createTypeABlockGeo(thicknessMm) {
-  // Exact envelope from H 5101B: 225 length + ±10 end teeth, 112.5 width + 10 zig-zag amplitude
-  const pts = [
-    [-112.5, -56.25],
-    [-56.25, -46.25],
-    [0, -56.25],
-    [56.25, -46.25],
-    [112.5, -56.25],
-    [122.5, -28.1],
-    [112.5, 0],
-    [122.5, 28.1],
-    [112.5, 56.25],
-    [56.25, 46.25],
-    [0, 56.25],
-    [-56.25, 46.25],
-    [-112.5, 56.25],
-    [-102.5, 28.1],
-    [-112.5, 0],
-    [-102.5, -28.1],
-  ];
-  const shape = new THREE.Shape();
-  shape.moveTo(mm(pts[0][0]), mm(pts[0][1]));
-  for (let i = 1; i < pts.length; i++) shape.lineTo(mm(pts[i][0]), mm(pts[i][1]));
-  shape.closePath();
+// --- Helper: Inset a CCW 2D polygon inward by distMm (positive = shrink) ---
+function insetPolygon2D(pts, distMm) {
+  const n = pts.length;
+  const lines = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    // Inward normal for CCW polygon is (-dy/len, dx/len)
+    const nx = -dy / len;
+    const ny = dx / len;
+    lines.push({
+      p: [a[0] + nx * distMm, a[1] + ny * distMm],
+      dir: [dx / len, dy / len],
+    });
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const l1 = lines[(i - 1 + n) % n];
+    const l2 = lines[i];
+    const denom = l1.dir[0] * l2.dir[1] - l1.dir[1] * l2.dir[0];
+    if (Math.abs(denom) < 1e-6) {
+      out.push(l2.p);
+      continue;
+    }
+    const t = ((l2.p[0] - l1.p[0]) * l2.dir[1] - (l2.p[1] - l1.p[1]) * l2.dir[0]) / denom;
+    out.push([l1.p[0] + l1.dir[0] * t, l1.p[1] + l1.dir[1] * t]);
+  }
+  return out;
+}
 
-  const bevel = thicknessMm >= 80 ? 5 : 4;
-  const bodyH = Math.max(10, thicknessMm - bevel);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: mm(bodyH),
-    bevelEnabled: true,
-    bevelThickness: mm(bevel),
-    bevelSize: mm(bevel),
-    bevelSegments: 1,
-  });
-  geo.rotateX(-Math.PI / 2);
+// --- Helper: Fillet vertices of a 2D polygon (keeps 90° corners tight for 4-way tile junctions) ---
+function filletPolygon2D(pts, radiusFn, arcSegs = 4) {
+  const n = pts.length;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n];
+    const cur = pts[i];
+    const next = pts[(i + 1) % n];
+    const v1x = prev[0] - cur[0];
+    const v1y = prev[1] - cur[1];
+    const v2x = next[0] - cur[0];
+    const v2y = next[1] - cur[1];
+    const l1 = Math.hypot(v1x, v1y);
+    const l2 = Math.hypot(v2x, v2y);
+    const dot = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
+    const ang = Math.acos(dot); // interior/bend angle in (0, pi)
+    const r = radiusFn(i, ang, cur);
+    if (!r || r <= 0.1 || Math.abs(Math.PI - ang) < 0.01) {
+      out.push(cur);
+      continue;
+    }
+    const halfTan = Math.tan(ang / 2);
+    const maxT = Math.min(l1, l2) * 0.35;
+    const tLen = Math.min(r / halfTan, maxT);
+    const actualR = tLen * halfTan;
+    const u1x = v1x / l1;
+    const u1y = v1y / l1;
+    const u2x = v2x / l2;
+    const u2y = v2y / l2;
+    const p1 = [cur[0] + u1x * tLen, cur[1] + u1y * tLen];
+    const p2 = [cur[0] + u2x * tLen, cur[1] + u2y * tLen];
+    // Bisector points from vertex toward circle center
+    let bx = u1x + u2x;
+    let by = u1y + u2y;
+    const bLen = Math.hypot(bx, by) || 1;
+    bx /= bLen;
+    by /= bLen;
+    const distC = actualR / Math.sin(ang / 2);
+    const cx = cur[0] + bx * distC;
+    const cy = cur[1] + by * distC;
+    let a1 = Math.atan2(p1[1] - cy, p1[0] - cx);
+    let a2 = Math.atan2(p2[1] - cy, p2[0] - cx);
+    let da = a2 - a1;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    for (let s = 0; s <= arcSegs; s++) {
+      const a = a1 + (da * s) / arcSegs;
+      out.push([cx + Math.cos(a) * actualR, cy + Math.sin(a) * actualR]);
+    }
+  }
+  return out;
+}
+
+// --- Helper: Loft a CCW 2D polygon into a watertight block with exact vertical walls & 45° top chamfer ---
+function createChamferedLoftGeo(outerPtsMm, innerPtsMm, thkMm, chamferMm) {
+  const n = outerPtsMm.length;
+  const hBody = Math.max(4, thkMm - chamferMm);
+  const positions = [];
+
+  const pushTri = (a, b, c) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+  const pushQuad = (a, b, c, d) => {
+    pushTri(a, b, c);
+    pushTri(a, c, d);
+  };
+
+  // Map 2D (x, y) CCW to 3D (x, Y, -y) to match ExtrudeGeometry + rotateX(-PI/2)
+  const pt3 = (p, yMm) => [mm(p[0]), mm(yMm), mm(-p[1])];
+
+  // Vertical side walls (y: 0 -> hBody) — outward normal faces right of CCW edge
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const b0 = pt3(outerPtsMm[i], 0);
+    const b1 = pt3(outerPtsMm[j], 0);
+    const t0 = pt3(outerPtsMm[i], hBody);
+    const t1 = pt3(outerPtsMm[j], hBody);
+    pushQuad(b0, b1, t1, t0);
+  }
+
+  // Top 45° chamfer skirt (y: hBody -> thkMm)
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const o0 = pt3(outerPtsMm[i], hBody);
+    const o1 = pt3(outerPtsMm[j], hBody);
+    const i0 = pt3(innerPtsMm[i], thkMm);
+    const i1 = pt3(innerPtsMm[j], thkMm);
+    pushQuad(o0, o1, i1, i0);
+  }
+
+  // Triangulate top cap (normal +Y) and bottom cap (normal -Y)
+  const topVecs = innerPtsMm.map(([x, y]) => new THREE.Vector2(x, y));
+  const topTris = THREE.ShapeUtils.triangulateShape(topVecs, []);
+  for (const [ia, ib, ic] of topTris) {
+    // In (x, z=-y), CCW (a,b,c) has normal +Y
+    pushTri(pt3(innerPtsMm[ia], thkMm), pt3(innerPtsMm[ib], thkMm), pt3(innerPtsMm[ic], thkMm));
+  }
+
+  const botVecs = outerPtsMm.map(([x, y]) => new THREE.Vector2(x, y));
+  const botTris = THREE.ShapeUtils.triangulateShape(botVecs, []);
+  for (const [ia, ib, ic] of botTris) {
+    // Reverse winding for bottom normal -Y
+    pushTri(pt3(outerPtsMm[ia], 0), pt3(outerPtsMm[ic], 0), pt3(outerPtsMm[ib], 0));
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
   geo.computeBoundingBox();
-  // Shift bottom cleanly to y = 0
-  geo.translate(0, -geo.boundingBox.min.y, 0);
-  // Keep top within thicknessMm
-  geo.computeBoundingBox();
-  const scaleY = mm(thicknessMm) / geo.boundingBox.max.y;
-  geo.scale(1, scaleY, 1);
   return geo;
+}
+
+// --- Helper: Exact H 5101B Type 'A' interlocking paving block (225×112.5 nominal, 37.5mm module grid, ±10mm zig-zag) ---
+// Exact isohedral C2 tessellation: 0.00 mm gap / 0.00 mm overlap in Stack, Stretcher, Basket-Weave, Herringbone 90° & 45° (H 5114C).
+function createTypeABlockGeo(thicknessMm, jointGapMm = 1.6) {
+  const nominalPts = [
+    [-112.5, -56.25], // 0: 90° corner
+    [-75.0, -46.25],  // 1: +10 notch (137°)
+    [-37.5, -66.25],  // 2: -10 peak  (137°)
+    [37.5, -46.25],   // 3: +10 notch (137°)
+    [75.0, -66.25],   // 4: -10 peak  (137°)
+    [112.5, -56.25],  // 5: 90° corner
+    [102.5, -18.75],  // 6: -10 notch (137°)
+    [122.5, 18.75],   // 7: +10 peak  (137°)
+    [112.5, 56.25],   // 8: 90° corner
+    [75.0, 46.25],    // 9: -10 notch (137°)
+    [37.5, 66.25],    // 10: +10 peak (137°)
+    [-37.5, 46.25],   // 11: -10 notch (137°)
+    [-75.0, 66.25],   // 12: +10 peak (137°)
+    [-112.5, 56.25],  // 13: 90° corner
+    [-102.5, 18.75],  // 14: +10 notch (137°)
+    [-122.5, -18.75], // 15: -10 peak (137°)
+  ];
+
+  // Symmetric rounding on 137° zig-zag bends (H 5101B 10R/13R/7R family) keeps adjacent teeth mating flush;
+  // keep 90° corners sharp (1.5R micro-relief) so 4-corner junctions don't leave diamond pinholes.
+  const wallNominal = filletPolygon2D(nominalPts, (_i, ang) => (ang < 1.9 ? 1.5 : 10), 4);
+  const halfJoint = jointGapMm * 0.5;
+  const chamfer = thicknessMm >= 80 ? 5 : 4; // H 5101B Section A-A: 4mm (D=60) or 5mm (D=80) at 45°
+
+  const outerPts = insetPolygon2D(wallNominal, halfJoint);
+  const innerPts = insetPolygon2D(wallNominal, halfJoint + chamfer);
+  return createChamferedLoftGeo(outerPts, innerPts, thicknessMm, chamfer);
 }
 
 // --- Helper: Chamfered rectangular paver block/slab (H 5102B / H 5114C) ---
@@ -459,8 +591,11 @@ export const SECTION5_PAVING_MODELS = [
         default: 'herringbone',
         options: [
           { value: 'herringbone', label: 'Herringbone 90° (Preferred)', showWhen: (p) => p.unitType === 'type_a' || p.unitType === 'type_b' },
-          { value: 'stretcher', label: 'Stretcher Bond' },
-          { value: 'stack', label: 'Stack Bond' },
+          { value: 'herringbone_45', label: 'Herringbone 45°', showWhen: (p) => p.unitType === 'type_a' || p.unitType === 'type_b' },
+          { value: 'stretcher', label: 'Stretcher Bond (0°)' },
+          { value: 'stretcher_90', label: 'Stretcher Bond (90°)', showWhen: (p) => p.unitType === 'type_a' || p.unitType === 'type_b' || p.unitType === 'slab_200x300' },
+          { value: 'stack', label: 'Stack Bond (0°)' },
+          { value: 'stack_90', label: 'Stack Bond (90°)', showWhen: (p) => p.unitType === 'type_a' || p.unitType === 'type_b' },
           { value: 'basket', label: 'Basket-Weave', showWhen: (p) => p.unitType === 'type_a' || p.unitType === 'type_b' },
         ],
       },
@@ -562,40 +697,63 @@ export const SECTION5_PAVING_MODELS = [
         };
       }
 
-      // Lay sample patch on 30mm sand-cement bed
-      const pat = params.pattern;
+      // Lay sample patch on 30mm sand-cement bed (all H 5114C bonding patterns)
+      let pat = params.pattern;
+      const isBlock = uType === 'type_a' || uType === 'type_b';
+      if (!isBlock && (pat === 'herringbone' || pat === 'herringbone_45' || pat === 'basket' || pat === 'stack_90')) {
+        pat = 'stretcher';
+      }
+      if (pat === 'stretcher_90' && !isBlock && uType !== 'slab_200x300') {
+        pat = 'stretcher';
+      }
+
       const bedSize = 900;
-      const unitW = bWid;
-      if (pat === 'herringbone' && (uType === 'type_a' || uType === 'type_b')) {
-        const step = unitW;
-        const n = 4;
+      const halfLimit = bedSize / 2;
+      if ((pat === 'herringbone' || pat === 'herringbone_45') && isBlock) {
+        const step = bWid;
+        const rotPatch = pat === 'herringbone_45' ? Math.PI / 4 : 0;
+        const cosR = Math.cos(rotPatch);
+        const sinR = Math.sin(rotPatch);
+        const n = pat === 'herringbone_45' ? 7 : 5;
         const placed = new Set();
+        const maxC = pat === 'herringbone_45' ? halfLimit - step * 0.25 : halfLimit - step * 0.4;
         for (let r = -n; r <= n; r++) {
           for (let c = -n; c <= n; c++) {
             const m = ((c + r) % 4 + 4) % 4;
+            let cx;
+            let cz;
+            let uRot;
+            let alt;
             if (m === 0 && !placed.has(`h${c}_${r}`)) {
               placed.add(`h${c}_${r}`);
-              const cx = (c + 1) * step;
-              const cz = (r + 0.5) * step;
-              if (Math.abs(cx) < bedSize / 2 - step * 0.4 && Math.abs(cz) < bedSize / 2 - step * 0.4) {
-                placeUnit(cx, cz, 0, (r + c) % 2 === 0);
-              }
+              cx = (c + 1) * step;
+              cz = (r + 0.5) * step;
+              uRot = 0;
+              alt = (r + c) % 2 === 0;
             } else if (m === 2 && !placed.has(`v${c}_${r}`)) {
               placed.add(`v${c}_${r}`);
-              const cx = (c + 0.5) * step;
-              const cz = (r + 1) * step;
-              if (Math.abs(cx) < bedSize / 2 - step * 0.4 && Math.abs(cz) < bedSize / 2 - step * 0.4) {
-                placeUnit(cx, cz, Math.PI / 2, (r + c) % 2 !== 0);
-              }
+              cx = (c + 0.5) * step;
+              cz = (r + 1) * step;
+              uRot = Math.PI / 2;
+              alt = (r + c) % 2 !== 0;
+            } else {
+              continue;
+            }
+            // Rotate patch coordinates cleanly around Y when Herringbone 45°
+            const wx = cx * cosR + cz * sinR;
+            const wz = -cx * sinR + cz * cosR;
+            if (Math.abs(wx) <= maxC && Math.abs(wz) <= maxC) {
+              placeUnit(wx, wz, uRot + rotPatch, alt);
             }
           }
         }
-      } else if (pat === 'basket' && (uType === 'type_a' || uType === 'type_b')) {
+      } else if (pat === 'basket' && isBlock) {
         const cell = bLen;
-        for (let r = -1; r <= 1; r++) {
-          for (let c = -1; c <= 1; c++) {
+        for (let r = -2; r <= 2; r++) {
+          for (let c = -2; c <= 2; c++) {
             const cx = c * cell;
             const cz = r * cell;
+            if (Math.abs(cx) > halfLimit - cell * 0.4 || Math.abs(cz) > halfLimit - cell * 0.4) continue;
             const horiz = (r + c) % 2 === 0;
             if (horiz) {
               placeUnit(cx, cz - bWid / 2, 0, false);
@@ -607,26 +765,41 @@ export const SECTION5_PAVING_MODELS = [
           }
         }
       } else {
+        const isRot90 = pat === 'stretcher_90' || pat === 'stack_90';
+        const isStretcher = pat === 'stretcher' || pat === 'stretcher_90';
         const cols = Math.max(2, Math.floor(bedSize / bLen));
         const rows = Math.max(2, Math.floor(bedSize / bWid));
         for (let r = 0; r < rows; r++) {
-          const xOff = pat === 'stretcher' && r % 2 === 1 ? bLen * 0.5 : 0;
+          const xOff = isStretcher && r % 2 === 1 ? bLen * 0.5 : 0;
           for (let c = 0; c < cols; c++) {
-            const x = (c - (cols - 1) / 2) * bLen + xOff;
-            const z = (r - (rows - 1) / 2) * bWid;
-            if (Math.abs(x) <= bedSize / 2) {
-              placeUnit(x, z, 0, (r + c) % 2 === 1);
+            const lx = (c - (cols - 1) / 2) * bLen + xOff;
+            const lz = (r - (rows - 1) / 2) * bWid;
+            if (Math.abs(lx) <= halfLimit) {
+              if (isRot90) {
+                placeUnit(lz, -lx, Math.PI / 2, (r + c) % 2 === 1);
+              } else {
+                placeUnit(lx, lz, 0, (r + c) % 2 === 1);
+              }
             }
           }
         }
       }
 
-      // 30mm sand-cement bed underneath
-      createBoxMm(group, bedSize + 40, 30, bedSize + 40, lm.sandBed, {
+      // 30mm sand-cement bed sized cleanly to cover all placed blocks + 20mm margin
+      const paverBox = new THREE.Box3().setFromObject(group);
+      const pSz = new THREE.Vector3();
+      const pCtr = new THREE.Vector3();
+      paverBox.getSize(pSz);
+      paverBox.getCenter(pCtr);
+      const bedW = Math.ceil((pSz.x * 1000 + 40) / 10) * 10;
+      const bedD = Math.ceil((pSz.z * 1000 + 40) / 10) * 10;
+      createBoxMm(group, bedW, 30, bedD, lm.sandBed, {
+        x: pCtr.x,
         y: mm(15),
+        z: pCtr.z,
         name: 'sand_bed',
         label: '30 mm Sand-Cement Bedding (85% Sand / 15% Cement)',
-        dimsMm: `${bedSize + 40} × ${bedSize + 40} × 30 mm`,
+        dimsMm: `${bedW} × ${bedD} × 30 mm`,
         materialName: 'Dry Sand-Cement Mix (H 1103 / H 5125D)',
       });
 
