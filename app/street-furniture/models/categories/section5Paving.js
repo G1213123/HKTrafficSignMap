@@ -829,7 +829,7 @@ export const SECTION5_PAVING_MODELS = [
     specs: {
       steel: 'Precast Concrete Tactile Paver (RD/GN/044 Appendix B6)',
       concrete: 'Tile 15 mm · Slab / Block 60 mm · 5 mm raised stud/rib profile',
-      finish: 'High-contrast Yellow, Terracotta Red or Grey (Wet Pendulum ≥45–60)',
+      finish: 'High-contrast Safety Yellow (Wet Pendulum ≥45–60)',
       notes: 'Hazard: 6×6 Ø35/Ø25 @ 50 c/c · Positional: 5×5 Ø23/Ø12 @ 60 c/c · Directional: 4 ribs 34/22 @ 75 c/c.',
     },
     params: [
@@ -856,13 +856,6 @@ export const SECTION5_PAVING_MODELS = [
         ],
       },
       {
-        key: 'colour',
-        label: 'Colour',
-        type: 'select',
-        default: 'yellow',
-        options: Object.entries(TACTILE_COLORS).map(([v, c]) => ({ value: v, label: c.label })),
-      },
-      {
         key: 'layout',
         label: 'Layout',
         type: 'select',
@@ -882,7 +875,7 @@ export const SECTION5_PAVING_MODELS = [
     build(params, mats) {
       const group = new THREE.Group();
       const lm = getLocalMats();
-      const tc = TACTILE_COLORS[params.colour] || TACTILE_COLORS.yellow;
+      const tc = TACTILE_COLORS.yellow;
       const thk = params.tactileType === 'hazard_block' ? 60 : Number(params.thickness) || 60;
       const mat = new THREE.MeshStandardMaterial({
         color: tc.hex,
