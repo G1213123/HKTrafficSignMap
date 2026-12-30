@@ -1175,9 +1175,9 @@ export const TRAFFIC_SIGN_MODELS = [
       const signY = aboveH - 340;
       if (params.signFace === 'give_way') {
         const triShape = new THREE.Shape();
-        triShape.moveTo(0, -mm(260));
-        triShape.lineTo(mm(300), mm(260));
-        triShape.lineTo(-mm(300), mm(260));
+        triShape.moveTo(0, -mm(248));
+        triShape.lineTo(mm(282), mm(248));
+        triShape.lineTo(-mm(282), mm(248));
         triShape.closePath();
         const geo = new THREE.ExtrudeGeometry(triShape, { depth: mm(3), bevelEnabled: false });
         addMesh(group, geo, mats.paintedGrey, {
@@ -1187,11 +1187,12 @@ export const TRAFFIC_SIGN_MODELS = [
           dimsMm: '600 × 520 × 3 thk mm',
           materialName: '3mm AW-1200 Aluminium Plate',
         });
-        const plane = new THREE.PlaneGeometry(mm(600), mm(600));
-        addMesh(group, plane, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.2, roughness: 0.25 }), {
+        // Official TS 102 SVG aspect ratio (283.34 : 252.20 = 600 × 534 mm)
+        const plane = new THREE.PlaneGeometry(mm(600), mm(534));
+        addMesh(group, plane, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.15, roughness: 0.25 }), {
           y: mm(signY),
-          z: mm(60),
-          label: 'Give Way Sign Face',
+          z: mm(60.5),
+          label: 'Give Way Sign Face (TS 102)',
           dimsMm: '600 mm Triangle',
           materialName: 'BS EN 12899-1 Retro-Reflective Sheeting',
         });
@@ -1793,11 +1794,11 @@ export const TRAFFIC_SIGN_MODELS = [
         }
       }
 
-      // Sign 1 (Give Way triangle facing +Z)
+      // Sign 1 (Give Way triangle facing +Z — official TS 102 SVG aspect 600×534 mm)
       const triShape = new THREE.Shape();
-      triShape.moveTo(0, -mm(260));
-      triShape.lineTo(mm(300), mm(260));
-      triShape.lineTo(-mm(300), mm(260));
+      triShape.moveTo(0, -mm(248));
+      triShape.lineTo(mm(282), mm(248));
+      triShape.lineTo(-mm(282), mm(248));
       triShape.closePath();
       const s1x = isOff ? mm(-345) : 0;
       addMesh(group, new THREE.ExtrudeGeometry(triShape, { depth: mm(3), bevelEnabled: false }), mats.paintedGrey, {
@@ -1807,20 +1808,12 @@ export const TRAFFIC_SIGN_MODELS = [
         name: 'sign_perp_1_back',
         label: '600mm Give Way Sign Plate',
       });
-      const triFace = new THREE.ShapeGeometry(triShape);
-      const tpos = triFace.attributes.position;
-      const tuvs = new Float32Array(tpos.count * 2);
-      for (let i = 0; i < tpos.count; i++) {
-        tuvs[i * 2] = (tpos.getX(i) + mm(300)) / mm(600);
-        tuvs[i * 2 + 1] = (tpos.getY(i) + mm(260)) / mm(520);
-      }
-      triFace.setAttribute('uv', new THREE.BufferAttribute(tuvs, 2));
-      addMesh(group, triFace, gwMat, {
+      addMesh(group, new THREE.PlaneGeometry(mm(600), mm(534)), new THREE.MeshStandardMaterial({ map: gwTex, transparent: true, alphaTest: 0.15, roughness: 0.25 }), {
         x: s1x,
         y: mm(sy1),
-        z: mm(isOff ? 29 : 68),
+        z: mm(isOff ? 29.5 : 68.5),
         name: 'sign_perp_1_face',
-        label: 'Give Way Sign Face',
+        label: 'Give Way Sign Face (TS 102)',
       });
 
       // Sign 2 (Ø600 Speed 50 facing +X)

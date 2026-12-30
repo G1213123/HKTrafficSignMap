@@ -194,98 +194,125 @@ export function createStreetNamePlateTexture({
   return tex;
 }
 
-export function createKeepLeftSignTexture(direction = 'left') {
+const _officialSignTexCache = new Map();
+
+function loadOfficialSignTexture(svgFilename, fallbackDraw, cw = 512, ch = 512) {
   if (typeof document === 'undefined') return null;
+  if (_officialSignTexCache.has(svgFilename)) return _officialSignTexCache.get(svgFilename);
+
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = cw;
+  canvas.height = ch;
   const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#0055a5';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // White outer ring
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 22;
-  ctx.beginPath();
-  ctx.arc(256, 256, 232, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // White arrow pointing bottom-left or bottom-right (45 deg)
-  ctx.save();
-  ctx.translate(256, 256);
-  ctx.rotate(direction === 'left' ? Math.PI * 0.75 : Math.PI * 0.25);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(-130, -24, 180, 48);
-  ctx.beginPath();
-  ctx.moveTo(145, 0);
-  ctx.lineTo(35, -88);
-  ctx.lineTo(35, 88);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+  if (fallbackDraw) fallbackDraw(ctx, cw, ch);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  _officialSignTexCache.set(svgFilename, tex);
+
+  if (typeof Image !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.drawImage(img, 0, 0, cw, ch);
+      tex.needsUpdate = true;
+    };
+    img.src = `/street-furniture/signs/${svgFilename}`;
+  }
+
   return tex;
 }
 
+export function createKeepLeftSignTexture(direction = 'left') {
+  const isLeft = direction !== 'right';
+  return loadOfficialSignTexture(
+    isLeft ? 'TS_109.svg' : 'TS_110.svg',
+    (ctx, cw, ch) => {
+      ctx.fillStyle = '#0055a5';
+      ctx.beginPath();
+      ctx.arc(cw / 2, ch / 2, cw * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 22;
+      ctx.beginPath();
+      ctx.arc(cw / 2, ch / 2, cw * 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(cw / 2, ch / 2);
+      ctx.rotate(isLeft ? Math.PI * 0.75 : Math.PI * 0.25);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-130, -24, 180, 48);
+      ctx.beginPath();
+      ctx.moveTo(145, 0);
+      ctx.lineTo(35, -88);
+      ctx.lineTo(35, 88);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    },
+    512,
+    512
+  );
+}
+
 export function createTrafficSignTexture(signType = 'stop') {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 512, 512);
-
   if (signType === 'no_entry') {
-    ctx.fillStyle = '#d3212c';
-    ctx.beginPath();
-    ctx.arc(256, 256, 240, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 14;
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(76, 212, 360, 88);
-  } else if (signType === 'give_way') {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(256, 476);
-    ctx.lineTo(30, 56);
-    ctx.lineTo(482, 56);
-    ctx.closePath();
-    ctx.fill();
-    ctx.lineWidth = 44;
-    ctx.strokeStyle = '#d3212c';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    ctx.fillStyle = '#111';
-    ctx.font = 'bold 54px Arial';
-    ctx.textAlign = 'center';
-    ctx.fillText('GIVE', 256, 175);
-    ctx.fillText('WAY', 256, 235);
-    ctx.font = 'bold 50px "Microsoft JhengHei", sans-serif';
-    ctx.fillText('讓路', 256, 305);
-  } else {
-    // 50 km/h speed limit
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(256, 256, 240, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 42;
-    ctx.strokeStyle = '#d3212c';
-    ctx.stroke();
-    ctx.fillStyle = '#111111';
-    ctx.font = 'bold 215px Arial';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('50', 256, 265);
+    return loadOfficialSignTexture(
+      'TS_115.svg',
+      (ctx, cw, ch) => {
+        ctx.fillStyle = '#d3212c';
+        ctx.beginPath();
+        ctx.arc(cw / 2, ch / 2, 240, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(76, 212, 360, 88);
+      },
+      512,
+      512
+    );
   }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  if (signType === 'give_way') {
+    return loadOfficialSignTexture(
+      'TS_102.svg',
+      (ctx, cw, ch) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(cw / 2, ch * 0.92);
+        ctx.lineTo(cw * 0.06, ch * 0.08);
+        ctx.lineTo(cw * 0.94, ch * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.lineWidth = 40;
+        ctx.strokeStyle = '#d3212c';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      },
+      512,
+      456
+    );
+  }
+  // 50 km/h speed limit (TS 174)
+  return loadOfficialSignTexture(
+    'TS_174.svg',
+    (ctx, cw, ch) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cw / 2, ch / 2, 240, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 42;
+      ctx.strokeStyle = '#d3212c';
+      ctx.stroke();
+      ctx.fillStyle = '#111111';
+      ctx.font = 'bold 215px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('50', cw / 2, ch * 0.52);
+    },
+    512,
+    512
+  );
 }
 
 export function createPitCoverLabelTexture({
