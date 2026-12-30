@@ -1200,21 +1200,47 @@ export const SECTION1_EXTENDED_MODELS = [
       const widthZ = 1400;
       const depthBelow = 350;
 
+      // Vibrant high-contrast color coding strictly for H 1123D–1131B:
+      //   Existing (undisturbed) = cool muted slate/grey tones
+      //   Reinstated / Put back  = vibrant orange / amber / cyan / teal / gold
+      const trm = {
+        // Existing undisturbed pavement flanks
+        existSlab: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88, userData: { materialLabel: 'EXISTING Concrete Slab (Undisturbed)' } }),
+        existWearing: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88, userData: { materialLabel: 'EXISTING Bituminous Wearing Course' } }),
+        existBase: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9, userData: { materialLabel: 'EXISTING Bituminous Base Course' } }),
+        existRoadBase: new THREE.MeshStandardMaterial({ color: 0x526070, roughness: 0.92, userData: { materialLabel: 'EXISTING Bituminous Road-Base' } }),
+        existSubBase: new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.94, userData: { materialLabel: 'EXISTING Granular Sub-Base' } }),
+        existSubgrade: new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.96, userData: { materialLabel: 'EXISTING Undisturbed Subgrade' } }),
+        // Reinstated / new trench zones (vibrant!)
+        reinstSlabSolid: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.72, userData: { materialLabel: 'REINSTATED Concrete Slab (New)' } }),
+        reinstSlabXray: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.72, transparent: true, opacity: 0.76, depthWrite: false, userData: { materialLabel: 'REINSTATED Concrete Slab (New)' } }),
+        reinstWearing: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.78, userData: { materialLabel: 'REINSTATED Wearing Course (New)' } }),
+        reinstBase: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.82, userData: { materialLabel: 'REINSTATED Base Course (New)' } }),
+        reinstRoadBase: new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.86, userData: { materialLabel: 'REINSTATED Bituminous Road-Base (New)' } }),
+        reinstSubBase: new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.88, userData: { materialLabel: 'REINSTATED Granular Sub-Base (New)' } }),
+        trenchBackfill: new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.92, userData: { materialLabel: 'COMPACTED Trench Backfill (Put Back)' } }),
+        tempCap: new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.75, userData: { materialLabel: 'TEMPORARY Reinstatement Cap (H 1123D)' } }),
+        // H 1131B Paving Unit zones
+        paverExist: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.86, userData: { materialLabel: 'EXISTING Undisturbed Paving Units (H 1131B)' } }),
+        paverRelaid: new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.78, userData: { materialLabel: 'PUT BACK — Zone W Taken Up & Relaid (H 1131B)' } }),
+        paverTrench: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.78, userData: { materialLabel: 'REINSTATED — Trench Opening Paving Units (H 1131B)' } }),
+      };
+
       // Helper for left/right undisturbed pavement flanks + compacted trench backfill
       const buildFlanksAndBackfill = (paveH, totalH, benchMm, topLayersFn, backFillH) => {
         const totalL = trenchW + benchMm * 2 + sideW * 2;
-        createBoxMm(group, trenchW, backFillH, widthZ, m.subgrade, {
+        createBoxMm(group, trenchW, backFillH, widthZ, trm.trenchBackfill, {
           y: mm(-totalH + backFillH / 2),
           name: 'compacted_backfill',
-          label: 'Compacted Trench Backfill',
+          label: 'Compacted Trench Backfill (Put Back)',
         });
         for (const s of [-1, 1]) {
           // Undisturbed subgrade beneath flank
-          createBoxMm(group, sideW + benchMm, totalH - paveH, widthZ, m.subgrade, {
+          createBoxMm(group, sideW + benchMm, totalH - paveH, widthZ, trm.existSubgrade, {
             x: mm(s * (trenchW / 2 + (sideW + benchMm) / 2)),
             y: mm(-paveH - (totalH - paveH) / 2),
             name: 'existing_subgrade',
-            label: 'Existing Subgrade',
+            label: 'Existing Subgrade (Undisturbed)',
           });
         }
         topLayersFn(totalL);
@@ -1229,17 +1255,16 @@ export const SECTION1_EXTENDED_MODELS = [
         const subH = 150;
         const bench = 150;
         const totalH = slabH + subH + depthBelow;
-        // Solid opaque reinstated concrete by default (controlled by Concrete opacity slider)
-        const slabMat = mats.concreteExposed || m.concretePatch;
         dims = buildFlanksAndBackfill(slabH + subH, totalH, bench, () => {
           for (const s of [-1, 1]) {
-            createBoxMm(group, sideW + bench, subH - 3, widthZ, m.subBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-slabH - 3 - (subH - 3) / 2), name: 'exist_subbase', label: 'Existing Granular Sub-Base' });
-            createBoxMm(group, sideW - 3, slabH, widthZ, m.concreteSlab, { x: mm(s * (trenchW / 2 + bench + 3 + (sideW - 3) / 2)), y: mm(-slabH / 2), name: 'exist_slab', label: 'Existing Concrete Slab' });
+            createBoxMm(group, sideW + bench, subH - 3, widthZ, trm.existSubBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-slabH - 3 - (subH - 3) / 2), name: 'exist_subbase', label: 'Existing Granular Sub-Base' });
+            createBoxMm(group, sideW - 3, slabH, widthZ, trm.existSlab, { x: mm(s * (trenchW / 2 + bench + 3 + (sideW - 3) / 2)), y: mm(-slabH / 2), name: 'exist_slab', label: 'Existing Concrete Slab (Undisturbed)' });
             createBoxMm(group, 5, 24, widthZ + 0.5, m.sealant, { x: mm(s * (trenchW / 2 + bench)), y: mm(-12.5), name: 'sealing_strip', label: '5×25mm Sealing Strip (H 1124C)' });
           }
-          createBoxMm(group, trenchW, subH - 3, widthZ, m.subBase, { y: mm(-slabH - 3 - (subH - 3) / 2), name: 'reinst_subbase', label: '150mm Granular/Lean Conc. Sub-Base' });
+          createBoxMm(group, trenchW, subH - 3, widthZ, trm.reinstSubBase, { y: mm(-slabH - 3 - (subH - 3) / 2), name: 'reinst_subbase', label: 'REINSTATED 150mm Granular/Lean Conc. Sub-Base' });
           createBoxMm(group, trenchW + bench * 2, 3, widthZ, m.polythene, { y: mm(-slabH - 1.5), name: 'polythene', label: '0.125mm Polythene Sheeting' });
-          createBoxMm(group, trenchW + bench * 2 - 6, slabH, widthZ, slabMat, { y: mm(-slabH / 2), name: 'reinst_slab', label: 'Grade 40/20 Reinstated Slab (H 1124C)' });
+          const rSlab = createBoxMm(group, trenchW + bench * 2 - 6, slabH, widthZ, trm.reinstSlabXray, { y: mm(-slabH / 2), name: 'reinst_slab', label: 'REINSTATED Grade 40/20 Slab (H 1124C)' });
+          rSlab.renderOrder = 2;
           addFabricMeshMm(group, -(trenchW / 2 + bench) + 40, trenchW / 2 + bench - 40, -widthZ / 2 + 50, widthZ / 2 - 50, -60, 200, 200, 7, m.rebar, 'c503_mesh', 'C503 Fabric Mesh (60±10 cover)');
           for (const s of [-1, 1]) {
             for (const z of [-300, 300]) {
@@ -1255,17 +1280,18 @@ export const SECTION1_EXTENDED_MODELS = [
         const subH = isRi ? 150 : 75;
         const bench = 75;
         const totalH = slabH + subH + depthBelow;
-        const slabMat = isRi ? (mats.concreteExposed || m.concretePatch) : m.concretePatch;
+        const slabMat = isRi ? trm.reinstSlabXray : trm.reinstSlabSolid;
         dims = buildFlanksAndBackfill(slabH + subH, totalH, bench, () => {
           for (const s of [-1, 1]) {
-            createBoxMm(group, sideW + bench, subH - 3, widthZ, m.subBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-slabH - 3 - (subH - 3) / 2), name: 'exist_subbase', label: `${subH}mm Sub-Base` });
-            createBoxMm(group, sideW - 2, slabH, widthZ, m.concreteSlab, { x: mm(s * (trenchW / 2 + bench + 2 + (sideW - 2) / 2)), y: mm(-slabH / 2), name: 'exist_slab', label: `Existing ${slabH}mm Concrete Slab` });
+            createBoxMm(group, sideW + bench, subH - 3, widthZ, trm.existSubBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-slabH - 3 - (subH - 3) / 2), name: 'exist_subbase', label: `Existing ${subH}mm Sub-Base` });
+            createBoxMm(group, sideW - 2, slabH, widthZ, trm.existSlab, { x: mm(s * (trenchW / 2 + bench + 2 + (sideW - 2) / 2)), y: mm(-slabH / 2), name: 'exist_slab', label: `Existing ${slabH}mm Concrete Slab (Undisturbed)` });
             createBoxMm(group, 4, isRi ? 75 : 20, widthZ + 0.5, m.sealant, { x: mm(s * (trenchW / 2 + bench)), y: mm(isRi ? -37.5 : -10), name: 'edge_saw_cut', label: `Edge Saw Cut (${isRi ? 75 : 20}mm, H 1127B)` });
           }
-          createBoxMm(group, trenchW, subH - 3, widthZ, m.subBase, { y: mm(-slabH - 3 - (subH - 3) / 2), name: 'reinst_subbase', label: `${subH}mm Granular Sub-Base` });
+          createBoxMm(group, trenchW, subH - 3, widthZ, trm.reinstSubBase, { y: mm(-slabH - 3 - (subH - 3) / 2), name: 'reinst_subbase', label: `REINSTATED ${subH}mm Granular Sub-Base` });
           createBoxMm(group, trenchW + bench * 2, 3, widthZ, m.polythene, { y: mm(-slabH - 1.5), name: 'polythene', label: '0.125mm Polythene Sheeting' });
-          createBoxMm(group, trenchW + bench * 2 - 4, slabH, widthZ, slabMat, { y: mm(-slabH / 2), name: 'reinst_slab', label: `${isRi ? '150mm Grade 40/20 Run-In' : '75mm Grade 30/20 Footway'} Slab` });
+          const rSlab = createBoxMm(group, trenchW + bench * 2 - 4, slabH, widthZ, slabMat, { y: mm(-slabH / 2), name: 'reinst_slab', label: `REINSTATED ${isRi ? '150mm Grade 40/20 Run-In' : '75mm Grade 30/20 Footway'} Slab` });
           if (isRi) {
+            rSlab.renderOrder = 2;
             addFabricMeshMm(group, -(trenchW / 2 + bench) + 40, trenchW / 2 + bench - 40, -widthZ / 2 + 50, widthZ / 2 - 50, -60, 200, 200, 6, m.rebar, 'c283_mesh', 'C283 Long Mesh (60±10 cover, H 1127B)');
           }
         }, depthBelow);
@@ -1277,16 +1303,16 @@ export const SECTION1_EXTENDED_MODELS = [
         const totalH = surfH + rbH + subH + depthBelow;
         dims = buildFlanksAndBackfill(surfH + rbH + subH, totalH, bench, () => {
           for (const s of [-1, 1]) {
-            createBoxMm(group, sideW + bench, subH, widthZ, m.subBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-surfH - rbH - subH / 2), name: 'exist_subbase', label: 'Existing Granular Sub-Base' });
-            createBoxMm(group, sideW + bench, rbH, widthZ, m.roadBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-surfH - rbH / 2), name: 'exist_roadbase', label: 'Existing Bituminous Road-Base' });
-            createBoxMm(group, sideW, 65, widthZ, m.baseCourse, { x: mm(s * (trenchW / 2 + bench + sideW / 2)), y: mm(-40 - 32.5), name: 'exist_basecourse', label: 'Existing Base Course (65mm)' });
-            createBoxMm(group, sideW - 2, 40, widthZ, m.wearingCourse, { x: mm(s * (trenchW / 2 + bench + 2 + (sideW - 2) / 2)), y: mm(-20), name: 'exist_wearing', label: 'Existing Wearing Course (40mm)' });
+            createBoxMm(group, sideW + bench, subH, widthZ, trm.existSubBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-surfH - rbH - subH / 2), name: 'exist_subbase', label: 'Existing Granular Sub-Base' });
+            createBoxMm(group, sideW + bench, rbH, widthZ, trm.existRoadBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-surfH - rbH / 2), name: 'exist_roadbase', label: 'Existing Bituminous Road-Base' });
+            createBoxMm(group, sideW, 65, widthZ, trm.existBase, { x: mm(s * (trenchW / 2 + bench + sideW / 2)), y: mm(-40 - 32.5), name: 'exist_basecourse', label: 'Existing Base Course (65mm)' });
+            createBoxMm(group, sideW - 2, 40, widthZ, trm.existWearing, { x: mm(s * (trenchW / 2 + bench + 2 + (sideW - 2) / 2)), y: mm(-20), name: 'exist_wearing', label: 'Existing Wearing Course (40mm)' });
             createBoxMm(group, 4, 40, widthZ + 0.5, m.sealant, { x: mm(s * (trenchW / 2 + bench)), y: mm(-20), name: 'saw_cut_40', label: 'Edge Saw Cut (40mm depth, H 1129A)' });
           }
-          createBoxMm(group, trenchW, subH, widthZ, m.subBase, { y: mm(-surfH - rbH - subH / 2), name: 'reinst_subbase', label: '150mm min Granular Sub-Base' });
-          createBoxMm(group, trenchW, rbH, widthZ, m.roadBase, { y: mm(-surfH - rbH / 2), name: 'reinst_roadbase', label: '200mm min Bituminous Road-Base' });
-          createBoxMm(group, trenchW + bench * 2 - 4, 65, widthZ, m.baseCourse, { y: mm(-40 - 32.5), name: 'reinst_basecourse', label: '65mm Base Course (H 1129A)' });
-          createBoxMm(group, trenchW + bench * 2 - 4, 40, widthZ, m.wearingCourse, { y: mm(-20), name: 'reinst_wearing', label: '40mm Wearing Course (H 1129A)' });
+          createBoxMm(group, trenchW, subH, widthZ, trm.reinstSubBase, { y: mm(-surfH - rbH - subH / 2), name: 'reinst_subbase', label: 'REINSTATED 150mm min Granular Sub-Base' });
+          createBoxMm(group, trenchW, rbH, widthZ, trm.reinstRoadBase, { y: mm(-surfH - rbH / 2), name: 'reinst_roadbase', label: 'REINSTATED 200mm min Bituminous Road-Base' });
+          createBoxMm(group, trenchW + bench * 2 - 4, 65, widthZ, trm.reinstBase, { y: mm(-40 - 32.5), name: 'reinst_basecourse', label: 'REINSTATED 65mm Base Course (H 1129A)' });
+          createBoxMm(group, trenchW + bench * 2 - 4, 40, widthZ, trm.reinstWearing, { y: mm(-20), name: 'reinst_wearing', label: 'REINSTATED 40mm Wearing Course (H 1129A)' });
         }, depthBelow);
       } else if (rt === 'perm_bit_fw') {
         const surfH = 25;
@@ -1295,12 +1321,12 @@ export const SECTION1_EXTENDED_MODELS = [
         const totalH = surfH + subH + depthBelow;
         dims = buildFlanksAndBackfill(surfH + subH, totalH, bench, () => {
           for (const s of [-1, 1]) {
-            createBoxMm(group, sideW + bench, subH, widthZ, m.subBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-surfH - subH / 2), name: 'exist_subbase', label: '75mm min Sub-Base' });
-            createBoxMm(group, sideW - 2, surfH, widthZ, m.wearingCourse, { x: mm(s * (trenchW / 2 + bench + 2 + (sideW - 2) / 2)), y: mm(-surfH / 2), name: 'exist_wearing', label: '25mm Bituminous Surfacing' });
+            createBoxMm(group, sideW + bench, subH, widthZ, trm.existSubBase, { x: mm(s * (trenchW / 2 + (sideW + bench) / 2)), y: mm(-surfH - subH / 2), name: 'exist_subbase', label: 'Existing 75mm min Sub-Base' });
+            createBoxMm(group, sideW - 2, surfH, widthZ, trm.existWearing, { x: mm(s * (trenchW / 2 + bench + 2 + (sideW - 2) / 2)), y: mm(-surfH / 2), name: 'exist_wearing', label: 'Existing 25mm Bituminous Surfacing' });
             createBoxMm(group, 4, 20, widthZ + 0.5, m.sealant, { x: mm(s * (trenchW / 2 + bench)), y: mm(-10), name: 'saw_cut_20', label: 'Edge Saw Cut (20mm depth, H 1129A)' });
           }
-          createBoxMm(group, trenchW, subH, widthZ, m.subBase, { y: mm(-surfH - subH / 2), name: 'reinst_subbase', label: '75mm min Sub-Base' });
-          createBoxMm(group, trenchW + bench * 2 - 4, surfH, widthZ, m.wearingCourse, { y: mm(-surfH / 2), name: 'reinst_wearing', label: '25mm min AC10 Surfacing (H 1129A)' });
+          createBoxMm(group, trenchW, subH, widthZ, trm.reinstSubBase, { y: mm(-surfH - subH / 2), name: 'reinst_subbase', label: 'REINSTATED 75mm min Sub-Base' });
+          createBoxMm(group, trenchW + bench * 2 - 4, surfH, widthZ, trm.reinstWearing, { y: mm(-surfH / 2), name: 'reinst_wearing', label: 'REINSTATED 25mm min AC10 Surfacing (H 1129A)' });
         }, depthBelow);
       } else if (rt === 'perm_paving') {
         // H 1131B Laying Paving Units (Zone W ≥ 300mm taken up & relaid each side)
@@ -1310,19 +1336,22 @@ export const SECTION1_EXTENDED_MODELS = [
         const zoneW = 300;
         const totalH = paverH + sandH + subH + depthBelow;
         dims = buildFlanksAndBackfill(paverH + sandH + subH, totalH, zoneW, () => {
-          createBoxMm(group, trenchW, subH, widthZ, m.subBase, { y: mm(-paverH - sandH - subH / 2), name: 'reinst_subbase', label: 'Granular Sub-Base (75 fw / 150 cw)' });
+          createBoxMm(group, trenchW, subH, widthZ, trm.reinstSubBase, { y: mm(-paverH - sandH - subH / 2), name: 'reinst_subbase', label: 'REINSTATED Granular Sub-Base (75 fw / 150 cw)' });
           for (const s of [-1, 1]) {
-            createBoxMm(group, sideW + zoneW, subH, widthZ, m.subBase, { x: mm(s * (trenchW / 2 + (sideW + zoneW) / 2)), y: mm(-paverH - sandH - subH / 2), name: 'exist_subbase', label: 'Existing Granular Sub-Base' });
+            createBoxMm(group, sideW + zoneW, subH, widthZ, trm.existSubBase, { x: mm(s * (trenchW / 2 + (sideW + zoneW) / 2)), y: mm(-paverH - sandH - subH / 2), name: 'exist_subbase', label: 'Existing Granular Sub-Base' });
           }
-          createBoxMm(group, trenchW + zoneW * 2 + sideW * 2, sandH, widthZ, m.mortar, { y: mm(-paverH - sandH / 2), name: 'sand_course', label: '25mm Sand Course (20–30mm, H 1131B)' });
-          // Individual paving blocks color-coded per H 1131B Legend (trench vs relaid W vs existing)
+          createBoxMm(group, trenchW + zoneW * 2, sandH, widthZ, trm.reinstBase, { y: mm(-paverH - sandH / 2), name: 'reinst_sand_course', label: 'PUT BACK 25mm Sand Course (20–30mm, H 1131B)' });
+          for (const s of [-1, 1]) {
+            createBoxMm(group, sideW, sandH, widthZ, m.mortar, { x: mm(s * (trenchW / 2 + zoneW + sideW / 2)), y: mm(-paverH - sandH / 2), name: 'exist_sand_course', label: 'Existing 25mm Sand Course' });
+          }
+          // Individual paving blocks vibrantly color-coded per H 1131B Legend (orange trench vs cyan relaid W vs slate existing)
           const unitX = 100;
           const unitZ = 200;
           const halfAll = trenchW / 2 + zoneW + sideW;
           for (let x = -halfAll + unitX / 2; x < halfAll; x += unitX) {
             const absX = Math.abs(x);
-            const mat = absX <= trenchW / 2 ? m.paverTrench : absX <= trenchW / 2 + zoneW ? m.paverRelaid : m.paverExist;
-            const lbl = absX <= trenchW / 2 ? 'Removed for Trench Opening (H 1131B)' : absX <= trenchW / 2 + zoneW ? 'Taken Up & Relaid (Zone W ≥ 300mm)' : 'Existing Undisturbed Paving Unit';
+            const mat = absX <= trenchW / 2 ? trm.paverTrench : absX <= trenchW / 2 + zoneW ? trm.paverRelaid : trm.paverExist;
+            const lbl = absX <= trenchW / 2 ? 'REINSTATED — Trench Opening (H 1131B)' : absX <= trenchW / 2 + zoneW ? 'PUT BACK — Zone W Relaid (≥300mm)' : 'EXISTING Undisturbed Paving Unit';
             for (let z = -widthZ / 2 + unitZ / 2; z < widthZ / 2; z += unitZ) {
               createBoxMm(group, unitX - 4, paverH, unitZ - 4, mat, { x: mm(x), y: mm(-paverH / 2), z: mm(z), name: 'paving_unit', label: lbl });
             }
@@ -1336,17 +1365,17 @@ export const SECTION1_EXTENDED_MODELS = [
         const totalH = existH + depthBelow;
         dims = buildFlanksAndBackfill(existH, totalH, 0, () => {
           for (const s of [-1, 1]) {
-            createBoxMm(group, sideW, existH, widthZ, rt === 'temp_conc_cw' || isFw ? m.concreteSlab : m.roadBase, {
+            createBoxMm(group, sideW, existH, widthZ, rt === 'temp_conc_cw' || isFw ? trm.existSlab : trm.existRoadBase, {
               x: mm(s * (trenchW / 2 + sideW / 2)),
               y: mm(-existH / 2),
               name: 'existing_pavement',
-              label: 'Existing Pavement',
+              label: 'Existing Pavement (Undisturbed)',
             });
           }
-          createBoxMm(group, trenchW - 2, capH, widthZ, isFw ? m.mortar : m.wearingCourse, {
+          createBoxMm(group, trenchW - 2, capH, widthZ, trm.tempCap, {
             y: mm(-capH / 2),
             name: 'temp_cap',
-            label: isFw ? '20mm Cement-Sand Mortar Cap (H 1123D)' : '100mm Temporary Bituminous Cap (H 1123D)',
+            label: isFw ? 'TEMPORARY 20mm Cement-Sand Mortar Cap (H 1123D)' : 'TEMPORARY 100mm Bituminous Cap (H 1123D)',
           });
         }, totalH - capH);
       }
