@@ -339,6 +339,17 @@ export const SECTION1_EXTENDED_MODELS = [
           name: s === -1 ? 'concrete_slab_left' : 'concrete_slab_right',
           label: `${slabH}mm Concrete Carriageway Slab`,
         });
+        // Crisp architectural edge lines so both concrete slabs stay clearly readable in translucent X-ray view
+        const edgeMat = new THREE.LineBasicMaterial({
+          color: 0x334155,
+          transparent: true,
+          opacity: 0.68,
+          depthWrite: false,
+        });
+        const slabEdges = new THREE.LineSegments(new THREE.EdgesGeometry(sGeo, 15), edgeMat);
+        slabEdges.name = s === -1 ? 'concrete_slab_left_edges' : 'concrete_slab_right_edges';
+        slabEdges.renderOrder = 3;
+        group.add(slabEdges);
       }
 
       // Top groove & sealant / compressible filler seated cleanly inside the carved recess (no overlap!)
