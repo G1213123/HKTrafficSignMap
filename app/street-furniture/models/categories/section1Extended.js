@@ -415,17 +415,17 @@ export const SECTION1_EXTENDED_MODELS = [
             name: 'pvc_dowel_sleeve',
             label: '400mm Preformed PVC Tight-Fitting Sleeve',
           }, 16);
+          // Closed rounded dome end cap on preformed PVC sleeve (H 1105 / H 1106A)
+          const tipGeo = new THREE.SphereGeometry(mm(dia / 2 + 2.5), 16, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+          tipGeo.rotateZ(-Math.PI / 2);
+          addMesh(group, tipGeo, m.pvcSleeve, {
+            x: mm(sleeveEndX),
+            y: mm(midY),
+            z: mm(z),
+            name: 'pvc_dowel_sleeve_cap',
+            label: 'Preformed PVC Sleeve Closed Rounded End',
+          });
           if (jt === 'expansion') {
-            // Rounded closed PVC sleeve tip enclosing the 20mm cylindrical compressible filler plug inside
-            const tipGeo = new THREE.SphereGeometry(mm(dia / 2 + 2.5), 16, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-            tipGeo.rotateZ(-Math.PI / 2);
-            addMesh(group, tipGeo, m.pvcSleeve, {
-              x: mm(sleeveEndX),
-              y: mm(midY),
-              z: mm(z),
-              name: 'pvc_dowel_sleeve_cap',
-              label: 'Preformed PVC Sleeve Closed Rounded End',
-            });
             // 20mm cylindrical compressible filler plug seated strictly INSIDE the PVC sleeve beyond the dowel tip
             createCylMm(group, dia / 2 - 0.3, dia / 2 - 0.3, 20, m.filler, {
               x: mm(barLen / 2 + 10),
