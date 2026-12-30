@@ -12,21 +12,44 @@ import { TRAFFIC_SIGN_MODELS } from './categories/trafficSigns.js';
 import { TRAFFIC_LIGHT_MODELS } from './categories/trafficLights.js';
 import { STREETSCAPE_ASSEMBLY_MODELS } from './categories/streetscapeAssembly.js';
 
+const CATEGORY_ORDER = [
+  'Roads',
+  'Concrete Profile & Median Barriers',
+  'Beam Barriers',
+  'Bollards & Roadside Markers',
+  'Pedestrian & Control Railings',
+  'Gates',
+  'Drainage',
+  'Landscaping & Paving',
+  'Lighting',
+  'Roadside Infrastructure & Pits',
+  'Traffic Signs & Street Name Plates',
+  'Traffic Lights',
+  'Multi-Item Assembly',
+];
+
+const categoryRank = (cat) => {
+  const idx = CATEGORY_ORDER.indexOf(cat);
+  return idx === -1 ? CATEGORY_ORDER.length : idx;
+};
+
 export const HYD_MODELS = [
   ...SECTION1_ROAD_MODELS,
   ...SECTION1_EXTENDED_MODELS,
-  ...SECTION3_DRAINAGE_MODELS,
-  ...SECTION5_PAVING_MODELS,
-  ...LIGHTING_COLUMN_MODELS,
-  ...RAILING_MODELS,
   ...CONCRETE_BARRIER_MODELS,
   ...BEAM_BARRIER_MODELS,
   ...BOLLARD_MODELS,
+  ...RAILING_MODELS,
+  ...SECTION3_DRAINAGE_MODELS,
+  ...SECTION5_PAVING_MODELS,
+  ...LIGHTING_COLUMN_MODELS,
   ...DRAW_PIT_MODELS,
   ...TRAFFIC_SIGN_MODELS,
   ...TRAFFIC_LIGHT_MODELS,
   ...STREETSCAPE_ASSEMBLY_MODELS,
-].filter((m) => !m.hidden);
+]
+  .filter((m) => !m.hidden)
+  .sort((a, b) => categoryRank(a.category) - categoryRank(b.category));
 
 export {
   SECTION1_ROAD_MODELS,
