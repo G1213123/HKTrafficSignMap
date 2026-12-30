@@ -1594,7 +1594,7 @@ export const SECTION5_PAVING_MODELS = [
     id: 'h5125d',
     drawingNo: 'H 5125D / H 5126C / H 5136A',
     title: 'Special Paving Unit Footway Construction',
-    category: 'Landscaping & Paving',
+    category: 'Roads',
     hasOwnPavement: true,
     pdfUrl: `${HYD_S5_BASE}h5125d.pdf`,
     description:
