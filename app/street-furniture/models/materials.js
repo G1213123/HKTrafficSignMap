@@ -113,87 +113,6 @@ function makeBlockPavingTexture(baseRgb = [164, 166, 168], pattern = 'herringbon
   return tex;
 }
 
-export function createStreetNamePlateTexture({
-  enName = 'Des Voeux Road Central',
-  zhName = '德輔道中',
-  leftNums = '317 ◆ 287',
-  rightNums = '285 ◆ 85',
-  arrowMode = 'double',
-  lengthMm = 1400,
-}) {
-  if (typeof document === 'undefined') return null;
-  const w = 1024;
-  const h = Math.round((324 / lengthMm) * w);
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = Math.max(180, h);
-  const ctx = canvas.getContext('2d');
-  const cw = canvas.width;
-  const ch = canvas.height;
-
-  // White reflective background with black 12mm border (scaled)
-  ctx.fillStyle = '#f4f6f8';
-  ctx.fillRect(0, 0, cw, ch);
-
-  const border = Math.max(6, Math.round((12 / 324) * ch));
-  ctx.strokeStyle = '#111315';
-  ctx.lineWidth = border;
-  ctx.strokeRect(border / 2, border / 2, cw - border, ch - border);
-
-  // Left and/or right directional arrows per H2206D
-  ctx.fillStyle = '#111315';
-  const arrowW = Math.round(cw * 0.065);
-  const midY = ch / 2;
-  const tipPad = border * 1.4;
-
-  const drawArrow = (isLeft) => {
-    ctx.beginPath();
-    if (isLeft) {
-      ctx.moveTo(tipPad, midY);
-      ctx.lineTo(tipPad + arrowW, border);
-      ctx.lineTo(tipPad + arrowW, ch - border);
-    } else {
-      ctx.moveTo(cw - tipPad, midY);
-      ctx.lineTo(cw - tipPad - arrowW, border);
-      ctx.lineTo(cw - tipPad - arrowW, ch - border);
-    }
-    ctx.closePath();
-    ctx.fill();
-  };
-
-  if (arrowMode === 'double' || arrowMode === 'left') drawArrow(true);
-  if (arrowMode === 'double' || arrowMode === 'right') drawArrow(false);
-
-  // English street name (top half)
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const enSize = Math.round(ch * 0.25);
-  ctx.font = `700 ${enSize}px "Arial", "Helvetica Neue", sans-serif`;
-  ctx.fillText(enName, cw / 2, ch * 0.31, cw * 0.78);
-
-  // Chinese street name (bottom half center)
-  const zhSize = Math.round(ch * 0.28);
-  ctx.font = `700 ${zhSize}px "Microsoft JhengHei", "PingFang HK", "Noto Sans TC", sans-serif`;
-  ctx.fillText(zhName, cw / 2, ch * 0.71, cw * 0.42);
-
-  // Building numbers flanking Chinese name
-  const numSize = Math.round(ch * 0.16);
-  ctx.font = `700 ${numSize}px "Arial", sans-serif`;
-  if (leftNums && (arrowMode === 'double' || arrowMode === 'left')) {
-    ctx.textAlign = 'left';
-    ctx.fillText(leftNums, tipPad + arrowW + 10, ch * 0.72, cw * 0.22);
-  }
-  if (rightNums && (arrowMode === 'double' || arrowMode === 'right')) {
-    ctx.textAlign = 'right';
-    ctx.fillText(rightNums, cw - tipPad - arrowW - 10, ch * 0.72, cw * 0.22);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
 const _officialSignTexCache = new Map();
 
 function loadOfficialSignTexture(svgFilename, fallbackDraw, cw = 512, ch = 512) {
@@ -222,6 +141,101 @@ function loadOfficialSignTexture(svgFilename, fallbackDraw, cw = 512, ch = 512) 
     img.src = `/street-furniture/signs/${svgFilename}`;
   }
 
+  return tex;
+}
+
+export function createStreetNamePlateTexture({
+  enName = 'Des Voeux Road West',
+  zhName = '德輔道西',
+  leftNums = '363',
+  rightNums = '351C ◆ 345',
+  arrowMode = 'double',
+  lengthMm = 1400,
+}) {
+  if (typeof document === 'undefined') return null;
+  const w = 1024;
+  const h = Math.max(180, Math.round((324 / lengthMm) * w));
+
+  const drawCanvasPlate = (ctx, cw, ch) => {
+    // White reflective background with black 12mm border (scaled)
+    ctx.fillStyle = '#f4f6f8';
+    ctx.fillRect(0, 0, cw, ch);
+
+    const border = Math.max(6, Math.round((12 / 324) * ch));
+    ctx.strokeStyle = '#111315';
+    ctx.lineWidth = border;
+    ctx.strokeRect(border / 2, border / 2, cw - border, ch - border);
+
+    // Left and/or right directional arrows per H2206D
+    ctx.fillStyle = '#111315';
+    const arrowW = Math.round(cw * 0.065);
+    const midY = ch / 2;
+    const tipPad = border * 1.4;
+
+    const drawArrow = (isLeft) => {
+      ctx.beginPath();
+      if (isLeft) {
+        ctx.moveTo(tipPad, midY);
+        ctx.lineTo(tipPad + arrowW, border);
+        ctx.lineTo(tipPad + arrowW, ch - border);
+      } else {
+        ctx.moveTo(cw - tipPad, midY);
+        ctx.lineTo(cw - tipPad - arrowW, border);
+        ctx.lineTo(cw - tipPad - arrowW, ch - border);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    if (arrowMode === 'double' || arrowMode === 'left') drawArrow(true);
+    if (arrowMode === 'double' || arrowMode === 'right') drawArrow(false);
+
+    // English street name (top half)
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const enSize = Math.round(ch * 0.25);
+    ctx.font = `700 ${enSize}px "Arial", "Helvetica Neue", sans-serif`;
+    ctx.fillText(enName, cw / 2, ch * 0.31, cw * 0.78);
+
+    // Chinese street name (bottom half center)
+    const zhSize = Math.round(ch * 0.28);
+    ctx.font = `700 ${zhSize}px "Microsoft JhengHei", "PingFang HK", "Noto Sans TC", sans-serif`;
+    ctx.fillText(zhName, cw / 2, ch * 0.71, cw * 0.42);
+
+    // Building numbers flanking Chinese name
+    const numSize = Math.round(ch * 0.16);
+    ctx.font = `700 ${numSize}px "Arial", sans-serif`;
+    if (leftNums && (arrowMode === 'double' || arrowMode === 'left')) {
+      ctx.textAlign = 'left';
+      ctx.fillText(leftNums, tipPad + arrowW + 10, ch * 0.72, cw * 0.22);
+    }
+    if (rightNums && (arrowMode === 'double' || arrowMode === 'right')) {
+      ctx.textAlign = 'right';
+      ctx.fillText(rightNums, cw - tipPad - arrowW - 10, ch * 0.72, cw * 0.22);
+    }
+  };
+
+  // Use the real Road Sign Factory homepage SVG for the default street name plate
+  const isDefaultHomepagePlate =
+    enName === 'Des Voeux Road West' &&
+    zhName === '德輔道西' &&
+    leftNums === '363' &&
+    rightNums === '351C ◆ 345' &&
+    arrowMode === 'double';
+
+  if (isDefaultHomepagePlate) {
+    return loadOfficialSignTexture('street_name_plate.svg', drawCanvasPlate, 1024, 250);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  drawCanvasPlate(ctx, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 

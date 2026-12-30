@@ -1043,10 +1043,10 @@ export const TRAFFIC_SIGN_MODELS = [
       notes: 'Height ≥2300mm clearance; plate length 750–2000mm in 50mm increments; H2300A dome cap.',
     },
     params: [
-      { key: 'enName', label: 'English Street Name', type: 'text', default: 'Des Voeux Road Central' },
-      { key: 'zhName', label: 'Chinese Street Name', type: 'text', default: '德輔道中' },
-      { key: 'leftNums', label: 'Left Building Nos.', type: 'text', default: '317 ◆ 287' },
-      { key: 'rightNums', label: 'Right Building Nos.', type: 'text', default: '285 ◆ 85' },
+      { key: 'enName', label: 'English Street Name', type: 'text', default: 'Des Voeux Road West' },
+      { key: 'zhName', label: 'Chinese Street Name', type: 'text', default: '德輔道西' },
+      { key: 'leftNums', label: 'Left Building Nos.', type: 'text', default: '363' },
+      { key: 'rightNums', label: 'Right Building Nos.', type: 'text', default: '351C ◆ 345' },
       { key: 'arrowMode', label: 'Arrow Mode (Note 2)', type: 'select', options: [{ value: 'double', label: 'Double Arrows (Mid-street)' }, { value: 'left', label: 'Left Arrow Only' }, { value: 'right', label: 'Right Arrow Only' }], default: 'double' },
       { key: 'plateLength', label: 'Plate Length (L)', type: 'range', min: 750, max: 2000, step: 50, default: 1450, unit: 'mm' },
       { key: 'clearanceH', label: 'Clear Height Below Plate', type: 'range', min: 2300, max: 2700, step: 100, default: 2300, unit: 'mm' },
@@ -1081,10 +1081,10 @@ export const TRAFFIC_SIGN_MODELS = [
       }
 
       const tex = createStreetNamePlateTexture({
-        enName: params.enName || 'Des Voeux Road Central',
-        zhName: params.zhName || '德輔道中',
-        leftNums: params.leftNums || '',
-        rightNums: params.rightNums || '',
+        enName: params.enName || 'Des Voeux Road West',
+        zhName: params.zhName || '德輔道西',
+        leftNums: params.leftNums ?? '363',
+        rightNums: params.rightNums ?? '351C ◆ 345',
         arrowMode: params.arrowMode,
         lengthMm: L,
       });
@@ -1563,10 +1563,10 @@ export const TRAFFIC_SIGN_MODELS = [
         });
       }
       const snpTex = createStreetNamePlateTexture({
-        enName: "Queen's Road Central",
-        zhName: '皇后大道中',
-        leftNums: '183 ◆ 151',
-        rightNums: '149 ◆ 99',
+        enName: 'Des Voeux Road West',
+        zhName: '德輔道西',
+        leftNums: '363',
+        rightNums: '351C ◆ 345',
         arrowMode: 'double',
         lengthMm: 1350,
       });
@@ -1950,10 +1950,10 @@ export const TRAFFIC_SIGN_MODELS = [
 
       // Double H 2208 street name plates clamped symmetrically
       const tex = createStreetNamePlateTexture({
-        enName: 'Hennessy Road',
-        zhName: '軒尼詩道',
-        leftNums: '302 ◆ 260',
-        rightNums: '258 ◆ 200',
+        enName: 'Des Voeux Road West',
+        zhName: '德輔道西',
+        leftNums: '363',
+        rightNums: '351C ◆ 345',
         arrowMode: 'double',
         lengthMm: 1200,
       });
