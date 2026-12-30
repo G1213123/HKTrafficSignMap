@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useI18n } from '../components/I18nProvider';
 import { HYD_MODELS } from './models/catalogModels.js';
 import { HyDSceneManager } from './viewer/sceneManager.js';
-import { CATEGORY_ZH, formatDrawingNo } from './utils.js';
+import { CATEGORY_ZH, formatDrawingNo, resolveActivePdfLink } from './utils.js';
 import DRAWING_LINKS from './drawingLinks.json';
 
 const DEFAULT_CONCRETE_OPACITY_BY_MODEL = {
@@ -87,6 +87,10 @@ export default function StreetFurnitureViewer() {
   const activeModel = HYD_MODELS[activeIndex] || HYD_MODELS[0];
   const activeParams = paramsByModel[activeModel.id] || {};
   const activeDrawingLinks = DRAWING_LINKS[activeModel.id] || [];
+  const activePdfLink = useMemo(
+    () => resolveActivePdfLink(activeModel, activeParams, hudState.summary, activeDrawingLinks),
+    [activeModel, activeParams, hudState.summary, activeDrawingLinks]
+  );
   const catLabel = (cat) => (locale === 'zh' ? CATEGORY_ZH[cat] || cat : cat);
 
   useEffect(() => {
@@ -657,11 +661,12 @@ export default function StreetFurnitureViewer() {
               <span className="sf-dim-chip">{hudState.dims}</span>
               <a
                 className="sf-pdf-link"
-                href={activeModel.pdfUrl}
+                href={activePdfLink.url}
                 target="_blank"
                 rel="noopener noreferrer"
+                title={`Open ${activePdfLink.label} standard drawing PDF`}
               >
-                PDF ↗
+                {activePdfLink.label ? `${activePdfLink.label} PDF ↗` : 'PDF ↗'}
               </a>
             </div>
           </div>
