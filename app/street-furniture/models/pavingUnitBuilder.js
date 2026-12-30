@@ -490,6 +490,7 @@ export function addPavingBlockFootwayMm(
     jointGapMm = 2.5,
     chamferMm = 4.5,
     borderEdges = [],
+    includeJointSand = true,
     name = 'paving_block_footway',
     label = '60 mm Concrete Paving Units (H 5114C)',
     dimsMm = '',
@@ -637,36 +638,38 @@ export function addPavingBlockFootwayMm(
   tagMesh(mesh, label, dimsMm || `${lenMm} × ${widMm} × ${thicknessMm} mm`, materialName);
   parent.add(mesh);
 
-  const sandRecess = Math.min(chamferMm + 2.5, thicknessMm * 0.25);
-  const sandInset = 1.5;
-  const sandPts = [
-    [zMinMm + sandInset, topYMm + (zMinMm + sandInset - zSlopeRefMm) * slopeYPerZ - thicknessMm],
-    [zMaxMm - sandInset, topYMm + (zMaxMm - sandInset - zSlopeRefMm) * slopeYPerZ - thicknessMm],
-    [zMaxMm - sandInset, topYMm + (zMaxMm - sandInset - zSlopeRefMm) * slopeYPerZ - sandRecess],
-    [zMinMm + sandInset, topYMm + (zMinMm + sandInset - zSlopeRefMm) * slopeYPerZ - sandRecess],
-  ];
-  const sandShape = new THREE.Shape();
-  sandShape.moveTo(mm(sandPts[0][0]), mm(sandPts[0][1]));
-  for (let i = 1; i < 4; i++) sandShape.lineTo(mm(sandPts[i][0]), mm(sandPts[i][1]));
-  sandShape.closePath();
-  const sandLen = Math.max(10, lenMm - sandInset * 2);
-  const sandGeo = new THREE.ExtrudeGeometry(sandShape, { depth: mm(sandLen), bevelEnabled: false });
-  sandGeo.rotateY(-Math.PI / 2);
-  sandGeo.translate(mm((xMinMm + xMaxMm) / 2 + sandLen / 2), 0, 0);
-  const jointSandMat = new THREE.MeshStandardMaterial({
-    color: 0x484b4f,
-    roughness: 0.98,
-    metalness: 0.0,
-    userData: { materialLabel: 'Fine Jointing Sand (H 5114C)' },
-  });
-  const sandMesh = new THREE.Mesh(sandGeo, jointSandMat);
-  sandMesh.receiveShadow = true;
-  sandMesh.castShadow = false;
-  sandMesh.name = `${name}_joint_sand`;
-  sandMesh.userData.label = 'Fine Jointing Sand';
-  sandMesh.userData.dimsMm = `${lenMm} × ${widMm} × ${Math.round(thicknessMm - sandRecess)} mm`;
-  sandMesh.userData.materialName = 'Fine Silica Jointing Sand (2–3 mm joints)';
-  parent.add(sandMesh);
+  if (includeJointSand) {
+    const sandRecess = Math.min(chamferMm + 2.5, thicknessMm * 0.25);
+    const sandInset = 1.5;
+    const sandPts = [
+      [zMinMm + sandInset, topYMm + (zMinMm + sandInset - zSlopeRefMm) * slopeYPerZ - thicknessMm],
+      [zMaxMm - sandInset, topYMm + (zMaxMm - sandInset - zSlopeRefMm) * slopeYPerZ - thicknessMm],
+      [zMaxMm - sandInset, topYMm + (zMaxMm - sandInset - zSlopeRefMm) * slopeYPerZ - sandRecess],
+      [zMinMm + sandInset, topYMm + (zMinMm + sandInset - zSlopeRefMm) * slopeYPerZ - sandRecess],
+    ];
+    const sandShape = new THREE.Shape();
+    sandShape.moveTo(mm(sandPts[0][0]), mm(sandPts[0][1]));
+    for (let i = 1; i < 4; i++) sandShape.lineTo(mm(sandPts[i][0]), mm(sandPts[i][1]));
+    sandShape.closePath();
+    const sandLen = Math.max(10, lenMm - sandInset * 2);
+    const sandGeo = new THREE.ExtrudeGeometry(sandShape, { depth: mm(sandLen), bevelEnabled: false });
+    sandGeo.rotateY(-Math.PI / 2);
+    sandGeo.translate(mm((xMinMm + xMaxMm) / 2 + sandLen / 2), 0, 0);
+    const jointSandMat = new THREE.MeshStandardMaterial({
+      color: 0x484b4f,
+      roughness: 0.98,
+      metalness: 0.0,
+      userData: { materialLabel: 'Fine Jointing Sand (H 5114C)' },
+    });
+    const sandMesh = new THREE.Mesh(sandGeo, jointSandMat);
+    sandMesh.receiveShadow = true;
+    sandMesh.castShadow = false;
+    sandMesh.name = `${name}_joint_sand`;
+    sandMesh.userData.label = 'Fine Jointing Sand';
+    sandMesh.userData.dimsMm = `${lenMm} × ${widMm} × ${Math.round(thicknessMm - sandRecess)} mm`;
+    sandMesh.userData.materialName = 'Fine Silica Jointing Sand (2–3 mm joints)';
+    parent.add(sandMesh);
+  }
 
   return mesh;
 }

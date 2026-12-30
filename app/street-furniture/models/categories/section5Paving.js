@@ -1972,7 +1972,7 @@ export const SECTION5_PAVING_MODELS = [
       // Surrounding real 3D paving-unit footpath (4 strips leaving exact 3000×2000 opening + 200×100 border around pit)
       const paveH = 60;
       const bedH = 25;
-      const angLeg = 8;
+      const angLeg = 5; // exact 5 mm thickness of 75×50×5 tk. GMS angle (H 5145A Detail X)
       const halfApronL = apronL / 2;
       const halfPitL = pitL / 2;
       const halfPitW = pitW / 2;
@@ -1985,6 +1985,7 @@ export const SECTION5_PAVING_MODELS = [
         topYMm: fglY,
         thicknessMm: paveH,
         borderEdges: ['zMax'],
+        includeJointSand: false,
         name: 'tree_pit_back_paving',
         label: 'Paving Unit Footway (60 mm, H 5114C)',
         dimsMm: `${apronL} × ${backMargin - angLeg} × 60 mm`,
@@ -1997,6 +1998,7 @@ export const SECTION5_PAVING_MODELS = [
         topYMm: fglY,
         thicknessMm: paveH,
         borderEdges: ['zMin'],
+        includeJointSand: false,
         name: 'tree_pit_front_paving',
         label: 'Paving Unit Strip — Kerb Side (60 mm, H 5114C)',
         dimsMm: `${apronL} × ${frontMargin - angLeg} × 60 mm`,
@@ -2013,6 +2015,7 @@ export const SECTION5_PAVING_MODELS = [
           topYMm: fglY,
           thicknessMm: paveH,
           borderEdges: [side === -1 ? 'xMax' : 'xMin'],
+          includeJointSand: false,
           name: `tree_pit_side_paving_${side > 0 ? 'r' : 'l'}`,
           label: 'Paving Unit Footway (60 mm, H 5114C)',
           dimsMm: `${sideL - angLeg} × ${pitW + angLeg * 2} × 60 mm`,
@@ -2081,30 +2084,55 @@ export const SECTION5_PAVING_MODELS = [
       addOuterBedAndSub(-halfApronL, -footOuterX, -footOuterZ, footOuterZ);
       addOuterBedAndSub(footOuterX, halfApronL, -footOuterZ, footOuterZ);
 
-      // GMS 75×50×5 angle frame inner rim (vertical leg + visible 50 mm horizontal cap flange per Detail X)
+      // GMS 75×50×5 angle frame per H 5145A Detail 'X' (RIGHT-SIDE-UP L: 75 mm vertical leg flush with paver top
+      // fglY-75..fglY; 50 mm horizontal leg embedded BELOW the 60 mm paver at fglY-75..fglY-70 with M8 bolts @ 300 c/c!)
       const angSides = [
-        { x: 0, z: -halfPitW - 4, l: pitL + 16, w: 8, fx: 0, fz: -halfPitW - 25, fl: pitL + 100, fw: 50 },
-        { x: 0, z: halfPitW + 4, l: pitL + 16, w: 8, fx: 0, fz: halfPitW + 25, fl: pitL + 100, fw: 50 },
-        { x: -halfPitL - 4, z: 0, l: 8, w: pitW, fx: -halfPitL - 25, fz: 0, fl: 50, fw: pitW },
-        { x: halfPitL + 4, z: 0, l: 8, w: pitW, fx: halfPitL + 25, fz: 0, fl: 50, fw: pitW },
+        { x: 0, z: -halfPitW - 2.5, l: pitL + 10, w: 5, fx: 0, fz: -halfPitW - 25, fl: pitL + 100, fw: 50, boltAxis: 'x', boltLen: pitL, boltZ: -halfPitW - 28 },
+        { x: 0, z: halfPitW + 2.5, l: pitL + 10, w: 5, fx: 0, fz: halfPitW + 25, fl: pitL + 100, fw: 50, boltAxis: 'x', boltLen: pitL, boltZ: halfPitW + 28 },
+        { x: -halfPitL - 2.5, z: 0, l: 5, w: pitW, fx: -halfPitL - 25, fz: 0, fl: 50, fw: pitW, boltAxis: 'z', boltLen: pitW, boltX: -halfPitL - 28 },
+        { x: halfPitL + 2.5, z: 0, l: 5, w: pitW, fx: halfPitL + 25, fz: 0, fl: 50, fw: pitW, boltAxis: 'z', boltLen: pitW, boltX: halfPitL + 28 },
       ];
       for (const s of angSides) {
         createBoxMm(group, s.l, 75, s.w, lm.gmsAngle, {
           x: mm(s.x),
           z: mm(s.z),
           y: mm(fglY - 37.5),
-          label: 'GMS Angle Frame (75×50×5 mm, Detail X)',
+          label: 'GMS Angle Vertical Leg (75×5 mm, H 5145A Detail X)',
           dimsMm: `${s.l} × ${s.w} × 75 mm`,
-          materialName: 'GMS Angle + M8 Bolts @ 300 c/c',
+          materialName: '75×50×5 GMS Angle (Flush w/ Paving Level)',
         });
         createBoxMm(group, s.fl, 5, s.fw, lm.gmsAngle, {
           x: mm(s.fx),
           z: mm(s.fz),
-          y: mm(fglY + 2.5),
-          label: 'GMS Angle Flange Lip (50×5 mm, Detail X)',
+          y: mm(fglY - 72.5),
+          label: 'GMS Angle Horizontal Leg (50×5 mm, H 5145A Detail X)',
           dimsMm: `${s.fl} × ${s.fw} × 5 mm`,
-          materialName: 'GMS Angle + M8 Bolts @ 300 c/c',
+          materialName: '75×50×5 GMS Angle (Embedded in Grade 20/20 Conc.)',
         });
+        // M8 GMS fixing bolts @ 300 mm c/c anchored through horizontal leg into Grade 20/20 concrete
+        const bCount = Math.max(2, Math.floor((s.boltLen - 150) / 300) + 1);
+        for (let bi = 0; bi < bCount; bi++) {
+          const t = bCount === 1 ? 0 : (bi / (bCount - 1) - 0.5) * (s.boltLen - 150);
+          const bx = s.boltAxis === 'x' ? t : s.boltX;
+          const bz = s.boltAxis === 'z' ? t : s.boltZ;
+          createCylMm(group, 7.5, 7.5, 7, lm.gmsAngle, {
+            x: mm(bx),
+            z: mm(bz),
+            y: mm(fglY - 66.5),
+            label: 'M8 GMS Fixing Bolt & Nut (300 c/c, H 5145A Detail X)',
+            dimsMm: 'M8 Hex Nut & Washer',
+            materialName: 'Hot-Dip Galvanized Mild Steel',
+          }, 6);
+          createCylMm(group, 4, 4, 55, lm.gmsAngle, {
+            x: mm(bx),
+            z: mm(bz),
+            y: mm(fglY - 100),
+            isFooting: true,
+            label: 'M8 GMS Anchor Bolt Shank (H 5145A Detail X)',
+            dimsMm: 'Ø8 × 55 mm embedded',
+            materialName: 'Hot-Dip Galvanized Mild Steel',
+          }, 8);
+        }
       }
 
       // Soil mix + 50 mm bark mulch inside 3000×2000 internal pit
@@ -2279,7 +2307,7 @@ export const SECTION5_PAVING_MODELS = [
       });
 
       // Back real 3D paving-unit footpath (-Z) & front kerb strip (+Z) with border along GMS frames
-      const angLeg = 8;
+      const angLeg = 5; // exact 5 mm thickness of 75×50×5 tk. GMS angle (H 5145A Detail X)
       const footW = 205;
       const footH = fglY - paveH; // 240 mm -> rests cleanly on Y = 0
       const bedH = 25;
@@ -2292,6 +2320,7 @@ export const SECTION5_PAVING_MODELS = [
         topYMm: fglY,
         thicknessMm: paveH,
         borderEdges: ['zMax'],
+        includeJointSand: false,
         name: 'kerb_planter_back_paving',
         label: 'Paving Unit Footway (60 mm, H 5114C)',
         dimsMm: `${len} × ${backFw - angLeg} × 60 mm`,
@@ -2304,12 +2333,13 @@ export const SECTION5_PAVING_MODELS = [
         topYMm: fglY,
         thicknessMm: paveH,
         borderEdges: ['zMin'],
+        includeJointSand: false,
         name: 'kerb_planter_front_paving',
         label: '330 mm Kerb-Side Paving Strip (60 mm, H 5114C)',
         dimsMm: `${len} × ${frontStrip - angLeg} × 60 mm`,
       });
 
-      // Grounded concrete footings + 75×50×5 GMS angle frames along both edges
+      // Grounded concrete footings + 75×50×5 GMS angle frames per H 5145A Detail 'X' (embedded bottom flange + M8 bolts @ 300 c/c)
       for (const side of [-1, 1]) {
         const edgeZ = side * (pw / 2 + angLeg + footW / 2);
         createBoxMm(group, len, footH, footW, mats.concreteExposed, {
@@ -2320,20 +2350,41 @@ export const SECTION5_PAVING_MODELS = [
           dimsMm: `${len} × 205 × ${footH} mm`,
           materialName: 'Grade 20/20 Concrete (H 5146A)',
         });
-        createBoxMm(group, len, 75, 8, lm.gmsAngle, {
+        createBoxMm(group, len, 75, 5, lm.gmsAngle, {
           y: mm(fglY - 37.5),
-          z: mm(side * (pw / 2 + 4)),
-          label: 'GMS Angle Frame (75×50×5 mm)',
-          dimsMm: `${len} × 8 × 75 mm`,
-          materialName: 'GMS Angle (H 5145A Detail X)',
+          z: mm(side * (pw / 2 + 2.5)),
+          label: 'GMS Angle Vertical Leg (75×5 mm, H 5145A Detail X)',
+          dimsMm: `${len} × 5 × 75 mm`,
+          materialName: '75×50×5 GMS Angle (Flush w/ Paving Level)',
         });
         createBoxMm(group, len, 5, 50, lm.gmsAngle, {
-          y: mm(fglY + 2.5),
+          y: mm(fglY - 72.5),
           z: mm(side * (pw / 2 + 25)),
-          label: 'GMS Angle Flange Lip (50×5 mm)',
+          label: 'GMS Angle Horizontal Leg (50×5 mm, H 5145A Detail X)',
           dimsMm: `${len} × 50 × 5 mm`,
-          materialName: 'GMS Angle (H 5145A Detail X)',
+          materialName: '75×50×5 GMS Angle (Embedded in Grade 20/20 Conc.)',
         });
+        const bCount = Math.max(2, Math.floor((len - 150) / 300) + 1);
+        for (let bi = 0; bi < bCount; bi++) {
+          const bx = bCount === 1 ? 0 : (bi / (bCount - 1) - 0.5) * (len - 150);
+          createCylMm(group, 7.5, 7.5, 7, lm.gmsAngle, {
+            x: mm(bx),
+            y: mm(fglY - 66.5),
+            z: mm(side * (pw / 2 + 28)),
+            label: 'M8 GMS Fixing Bolt & Nut (300 c/c, H 5145A Detail X)',
+            dimsMm: 'M8 Hex Nut & Washer',
+            materialName: 'Hot-Dip Galvanized Mild Steel',
+          }, 6);
+          createCylMm(group, 4, 4, 55, lm.gmsAngle, {
+            x: mm(bx),
+            y: mm(fglY - 100),
+            z: mm(side * (pw / 2 + 28)),
+            isFooting: true,
+            label: 'M8 GMS Anchor Bolt Shank (H 5145A Detail X)',
+            dimsMm: 'Ø8 × 55 mm embedded',
+            materialName: 'Hot-Dip Galvanized Mild Steel',
+          }, 8);
+        }
       }
 
       // Sand-cement bedding + granular sub-base outside the 205 mm frame footings (ZERO floating, ZERO clash)
