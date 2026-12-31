@@ -114,7 +114,7 @@ export class HyDSceneManager {
     buildH1101FCrossSection(this.roadsideGroup, this.mats, {
       lengthMm: 10000,
       roadWidthMm: 4500,
-      footwayWidthMm: 3237,
+      footwayWidthMm: 4500,
       wearingMm: 40,       // WC20 / HMSMA10
       baseCourseMm: 65,    // H 1101F
       roadBaseMm: 175,     // 40 + 65 + 175 = 280mm min (standard road, H 1101F)
@@ -423,20 +423,31 @@ export class HyDSceneManager {
       this.roadLine.position.z = Math.max(0.92, halfWidthM + 0.78);
     } else if (modelDef.category === 'Traffic Signs & Street Name Plates') {
       // TPDM minimum 500 mm lateral clearance from carriageway edge (kerb front face)
-      // to the nearest above-ground projection of the sign assembly (pole, panel, blade, arm, or floodlight).
+      // to the nearest above-ground sign projection, AND for directional signs keep the entire
+      // underground footing slab / blinding behind the carriageway edge (not under the road).
+      const isDirectionalSign = modelDef.id === 'h2212a' || modelDef.id === 'h2212a_double';
       this.activeModelGroup.updateMatrixWorld(true);
       let maxSignZ = -Infinity;
+      let maxFootingZ = -Infinity;
       const tmpBox = new THREE.Box3();
       this.activeModelGroup.traverse((obj) => {
-        if (!obj.isMesh || obj.userData?.isFooting) return;
+        if (!obj.isMesh) return;
         tmpBox.setFromObject(obj);
-        if (tmpBox.max.y <= 0.005) return; // Ignore buried elements below FGL
+        if (obj.userData?.isFooting) {
+          if (isDirectionalSign && tmpBox.max.z > maxFootingZ) maxFootingZ = tmpBox.max.z;
+          return;
+        }
+        if (tmpBox.max.y <= 0.005) return; // Ignore non-footing buried elements below FGL
         if (tmpBox.max.z > maxSignZ) maxSignZ = tmpBox.max.z;
       });
       const minClearanceM = 0.50;
       const kerbLocalFrontZ = 0.41;
-      const requiredShiftZ = Number.isFinite(maxSignZ)
-        ? Math.max(0, maxSignZ + minClearanceM - kerbLocalFrontZ)
+      const requiredFrontZ = Math.max(
+        Number.isFinite(maxSignZ) ? maxSignZ + minClearanceM : -Infinity,
+        Number.isFinite(maxFootingZ) ? maxFootingZ : -Infinity
+      );
+      const requiredShiftZ = Number.isFinite(requiredFrontZ)
+        ? Math.max(0, requiredFrontZ - kerbLocalFrontZ)
         : 0;
       this.roadsideGroup.position.set(0, 0, requiredShiftZ);
       this.roadLine.position.z = 0.92;
