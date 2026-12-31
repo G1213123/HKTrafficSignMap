@@ -145,6 +145,7 @@ const createDxfContext = () => {
     drawing.header('LTSCALE', [[40, 1]]);
     drawing.header('CELTSCALE', [[40, 1]]);
     drawing.header('MEASUREMENT', [[70, 1]]);
+    drawing.header('PLINEGEN', [[70, 1]]);
 
     const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
     const layerSet = new Set();
@@ -177,7 +178,7 @@ const createDxfContext = () => {
         entityCount += 1;
     };
 
-    const addPolyline = (pts, closed = false) => {
+    const addPolyline = (pts, closed = false, { plinegen = false } = {}) => {
         if (!Array.isArray(pts) || pts.length < 2) return;
         const cleaned = [];
         for (const p of pts) {
@@ -201,6 +202,21 @@ const createDxfContext = () => {
             return;
         }
         drawing.drawPolyline(cleaned, closed);
+        if (plinegen && drawing.activeLayer?.shapes?.length) {
+            const poly = drawing.activeLayer.shapes[drawing.activeLayer.shapes.length - 1];
+            const origTags = poly.tags.bind(poly);
+            const flag = closed ? 129 : 128; // Set bit 128 (PLINEGEN = 1) for continuous dash generation across vertices
+            poly.tags = (manager) => {
+                const startIdx = manager.lines.length;
+                origTags(manager);
+                for (let i = startIdx; i < manager.lines.length - 1; i += 2) {
+                    if (manager.lines[i] === 70) {
+                        manager.lines[i + 1] = flag;
+                        break;
+                    }
+                }
+            };
+        }
         cleaned.forEach(([x, y]) => expandBounds(x, y));
         entityCount += 1;
     };
@@ -323,6 +339,71 @@ const polylineLength2D = (pts) => {
         total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
     }
     return total;
+};
+
+/**
+ * Extract the sub-polyline spanning arc-length interval [startD, endD] (meters) along a 2D polyline.
+ */
+const slicePolylineRange2D = (pts, startD, endD) => {
+    const out = [];
+    let acc = 0;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (segLen < 1e-9) continue;
+        const segEnd = acc + segLen;
+        if (segEnd <= startD + 1e-9) {
+            acc = segEnd;
+            continue;
+        }
+        if (acc >= endD - 1e-9) break;
+
+        const t0 = Math.max(0, (startD - acc) / segLen);
+        const t1 = Math.min(1, (endD - acc) / segLen);
+        const p0 = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0];
+        const p1 = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1];
+
+        if (out.length === 0) {
+            out.push(p0);
+        } else {
+            const prev = out[out.length - 1];
+            if (Math.hypot(p0[0] - prev[0], p0[1] - prev[1]) > 1e-6) out.push(p0);
+        }
+        const last = out[out.length - 1];
+        if (Math.hypot(p1[0] - last[0], p1[1] - last[1]) > 1e-6) out.push(p1);
+        acc = segEnd;
+    }
+    return out;
+};
+
+/**
+ * Slice a 2D polyline (meters) into explicit dash segments honoring dashMeters and phaseOffset
+ * (`startDistance + shift`), matching rendererLine.js without AutoCAD 'A'-alignment drift.
+ */
+export const slicePolylineDashes2D = (pts, dashMeters, phaseOffset = 0) => {
+    if (!Array.isArray(pts) || pts.length < 2 || !Array.isArray(dashMeters)) return [];
+    const clean = dashMeters.map(Number).filter((v) => Number.isFinite(v) && v > 0);
+    if (clean.length === 0) return [];
+    const pattern = clean.length === 1 ? [clean[0], clean[0]] : clean;
+    const totalLen = polylineLength2D(pts);
+    if (totalLen < 1e-6) return [];
+
+    const segments = [];
+    let currentLen = Math.max(0, Number(phaseOffset) || 0);
+    let idx = 0;
+    while (currentLen < totalLen - 1e-6) {
+        const step = pattern[idx % pattern.length];
+        const isDash = idx % 2 === 0;
+        const endLen = Math.min(currentLen + step, totalLen);
+        if (isDash && endLen - currentLen > 1e-5) {
+            const seg = slicePolylineRange2D(pts, currentLen, endLen);
+            if (seg.length >= 2) segments.push(seg);
+        }
+        currentLen += step;
+        idx += 1;
+    }
+    return segments;
 };
 
 // ---------------------------------------------------------------------------
@@ -982,6 +1063,16 @@ const exportLineFeature = (ctx, typeName, feature) => {
             return;
         }
 
+        const hasIconEntry = ICON_LINE_LAYERS.has(typeName) && styles.some(
+            (s) => s && ((s.iconGeometry && s.iconInterval) || (s.iconSvg && s.iconInterval))
+        );
+        const hasPhaseEntry = styles.some(
+            (s) => s && ((Number(s.startDistance) > 0) || (Number(s.shift) > 0))
+        );
+        const hasMultipleOffsetDashes =
+            styles.filter((s) => s && Array.isArray(s.dashMeters) && s.dashMeters.length > 0).length > 1
+            && styles.some((s) => s && s.offset);
+
         styles.forEach((styleConfig, idx) => {
             if (!styleConfig) return;
 
@@ -1052,19 +1143,45 @@ const exportLineFeature = (ctx, typeName, feature) => {
                 return;
             }
 
-            // Styled line stroke with native DXF LTYPE + exact parallel offset
-            const dxfLtype = styleConfig.dashMeters
-                ? registerDashLineType(ctx.drawing, styleConfig.dashMeters)
-                : 'CONTINUOUS';
+            // Dashed lines with startDistance/shift, paired repeating symbols (railings/barriers/gates),
+            // or paired parallel broken lines (RM1013/RM1165) MUST be sliced in exact meters so they never
+            // drift out of phase under AutoCAD 'A'-aligned LTYPEs or per-segment PLINEGEN resets.
+            const hasDash = Array.isArray(styleConfig.dashMeters) && styleConfig.dashMeters.length > 0;
+            const phaseOffset = Number(styleConfig.startDistance || 0) + Number(styleConfig.shift || 0);
+            const mustSliceDashes = hasDash && (
+                phaseOffset > 0
+                || hasIconEntry
+                || hasPhaseEntry
+                || hasMultipleOffsetDashes
+            );
+
             const aci = colorToAci(styleConfig.color) ?? 7;
             const offsetSuffix = styleConfig.offset ? `_O${formatNumForName(styleConfig.offset)}` : (styles.length > 1 ? `_${idx + 1}` : '');
             const layerName = `${baseName}${ltTag}${offsetSuffix}`;
+
+            if (mustSliceDashes) {
+                ctx.ensureLayer(layerName, aci, 'CONTINUOUS');
+                const dashSegs = slicePolylineDashes2D(hkPts, styleConfig.dashMeters, phaseOffset);
+                dashSegs.forEach((seg) => {
+                    const offsetSeg = styleConfig.offset && styleConfig.offset !== 0
+                        ? offsetPolyline2D(seg, Number(styleConfig.offset))
+                        : seg;
+                    ctx.addPolyline(offsetSeg, false);
+                    emitted += 1;
+                });
+                return;
+            }
+
+            // Standalone styled line stroke with native DXF LTYPE + PLINEGEN=1 + exact parallel offset
+            const dxfLtype = hasDash
+                ? registerDashLineType(ctx.drawing, styleConfig.dashMeters)
+                : 'CONTINUOUS';
             ctx.ensureLayer(layerName, aci, dxfLtype);
 
             const offsetPts = styleConfig.offset && styleConfig.offset !== 0
                 ? offsetPolyline2D(hkPts, Number(styleConfig.offset))
                 : hkPts;
-            ctx.addPolyline(offsetPts, false);
+            ctx.addPolyline(offsetPts, false, { plinegen: dxfLtype !== 'CONTINUOUS' });
             emitted += 1;
         });
     });
