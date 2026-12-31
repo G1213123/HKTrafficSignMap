@@ -966,14 +966,14 @@ function buildDirectionalSign(typeKey, signW, signH, clearH, showFloodlight, mat
       materialName: 'S355J2H CHS · Hot-Dip Galvanized (H 2218/2221)',
     }, 28);
 
-    // Pole top cap: unbalanced IA–IIIA Detail 5 (6 thk circular plate, dia = OD + 15); balanced standard cap
-    const capDia = spec.balanced ? spec.poleOD + 6 : spec.poleOD + 15;
+    // Pole top cap: 6 thk circular steel plate, dia = OD + 15mm (H 2215 Detail 5 & H 2221 Note 7 min. 6mm fillet weld)
+    const capDia = spec.poleOD + 15;
     createCylMm(group, capDia / 2, capDia / 2, 6, mats.galvanizedSteel, {
       x: mm(px),
       y: mm(poleTopY + 3),
       z: mm(poleZMm),
       name: 'pole_top_cap',
-      label: spec.balanced ? '6mm Pole Top Cap Plate' : `6mm Cap Plate Ø${(spec.poleOD + 15).toFixed(1)} (Detail 5)`,
+      label: `6mm Cap Plate Ø${capDia.toFixed(1)} (H 2215 Detail 5)`,
       dimsMm: `Ø${capDia.toFixed(1)} × 6 thk mm`,
     }, 24);
   }
