@@ -1063,6 +1063,7 @@ export const SECTION5_PAVING_MODELS = [
         });
 
         // Real 3D coursed stone masonry dwarf wall (200 mm wide, Z: -100..+100, Y: 150..wallTopY)
+        // Per H 5103C Vertical Wall: no separate overhanging coping slab — stone courses terminate flush at top
         addCoursedStoneWallMm(group, {
           lenMm: len,
           yBotMm: footH,
@@ -1079,21 +1080,6 @@ export const SECTION5_PAVING_MODELS = [
           label: 'Stone Dwarf Wall (H 5103C)',
           dimsMm: `${len} × 200 × ${wallH} mm`,
           materialName: 'Dressed Stone Units (G.S. Clause 24.192)',
-        });
-
-        // Real 3D dressed natural granite coping units (235 mm wide × 55 mm thick, cleanly overhanging rock-faced stones)
-        addStoneCopingUnitsMm(group, {
-          lenMm: len,
-          yBotMm: wallTopY,
-          heightMm: 55,
-          zBackMm: -110,
-          zFrontMm: 125,
-          frontChamferMm: 8,
-          topChamferMm: 6,
-          unitTargetMm: 440,
-          name: 'stone_wall_coping',
-          label: 'Natural Granite Coping Units (H 5103C)',
-          materialName: 'Dressed Natural Granite Coping',
         });
 
         // Front footway (+Z, Z: +100..+1000): Real 3D H 5114C paving blocks + 25 mm bedding + notched sub-base
@@ -1157,7 +1143,7 @@ export const SECTION5_PAVING_MODELS = [
             materialName: 'Compacted CDG',
           }
         );
-        const mulchTopY = wallTopY - 30;
+        const mulchTopY = wallTopY - 100;
         const mulchBotY = mulchTopY - 50;
         const soilH = Math.max(120, mulchBotY - fglY);
         createBoxMm(group, len, soilH, 1100, lm.soil, {
@@ -1177,7 +1163,7 @@ export const SECTION5_PAVING_MODELS = [
         return {
           group,
           summary: `H 5103C Vertical Stone Wall · 200 wide · ${expH} mm exposed (Real Stone & Paver Units)`,
-          dimensionsMm: { length: len, width: 2200, height: wallTopY + 55 },
+          dimensionsMm: { length: len, width: 2200, height: wallTopY },
         };
       }
 
