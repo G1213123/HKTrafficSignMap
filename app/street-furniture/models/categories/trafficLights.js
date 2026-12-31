@@ -267,11 +267,12 @@ function addPoleCollarMm(parent, poleDiaMm, yMm, collarH, ry, armLenMm, mat, bol
 // Sculpted 3-aspect vehicular signal head (chamfered triangular rear body + 3 round pods + thick top visors)
 function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase, showBackingBoard, mats) {
   const is300 = lensDiaMm === 300;
-  const pad = is300 ? 46 : 40;
-  const pitch = is300 ? 355 : 265;
-  const headW = lensDiaMm + pad * 2;
+  const modGap = is300 ? 8 : 6;
+  const modBevel = is300 ? 5 : 4;
+  const headW = is300 ? 356 : 260;
   const rearW = Math.round(headW * 0.42);
-  const headH = pitch * 2 + lensDiaMm + pad * 2;
+  const pitch = headW + modGap;
+  const headH = pitch * 2 + headW;
   const headD = is300 ? 225 : 195;
   const visorD = is300 ? 235 : 195;
   const poleR = poleDiaMm / 2;
@@ -359,18 +360,16 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
     });
   }
 
-  // 3 individual chamfered modular aspect housings with maintenance gaps & inter-module spigots
+  // 3 individual square-fronted chamfered modular aspect housings with tight maintenance gaps
   const headGroup = new THREE.Group();
   headGroup.position.set(0, mm(headCenterY), 0);
-  const modGap = is300 ? 20 : 18;
-  const modBevel = is300 ? 10 : 8;
-  const modTotalH = pitch - modGap;
+  const modTotalH = headW; // 1:1 square front aspect housing
   const modBodyH = modTotalH - modBevel * 2;
-  const modGeo = createChamferedHousingGeo(headW - modBevel * 2, Math.max(rearW - modBevel * 2, 40), headD, modBodyH, is300 ? 22 : 18, modBevel);
+  const modGeo = createChamferedHousingGeo(headW - modBevel * 2, Math.max(rearW - modBevel * 2, 40), headD, modBodyH, is300 ? 8 : 6, modBevel);
 
-  // Recessed inter-module mounting/cable connector necks bridging the maintenance gaps
+  // Recessed inter-module mounting/cable connector necks bridging the tight maintenance gaps
   for (const gy of [pitch / 2, -pitch / 2]) {
-    createCylMm(headGroup, is300 ? 28 : 24, is300 ? 28 : 24, modGap + modBevel * 2 + 10, podMat, {
+    createCylMm(headGroup, is300 ? 28 : 24, is300 ? 28 : 24, modGap + modBevel * 2 + 8, podMat, {
       y: mm(gy),
       z: mm(headBackZ + headD * 0.42),
       name: 'veh_module_connector',
@@ -435,10 +434,12 @@ function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedS
   const poleR = poleDiaMm / 2;
   const armLen = 88;
   const lensDia = 190;
-  const pedW = 268;
-  const rearW = 112;
-  const pedPitch = 248;
-  const pedH = 520;
+  const pedGap = 6;
+  const pedBevel = 4;
+  const pedW = 244;
+  const rearW = 104;
+  const pedPitch = pedW + pedGap;
+  const pedH = pedPitch + pedW;
   const pedD = 185;
   const visorD = 155;
 
@@ -473,15 +474,13 @@ function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedS
   const headBackZ = poleR + armLen;
   const headFrontZ = headBackZ + pedD;
 
-  // 2 individual chamfered modular pedestrian aspect housings with maintenance gap & inter-module spigot
-  const pedGap = 18;
-  const pedBevel = 8;
-  const pedModTotalH = pedPitch - pedGap;
+  // 2 individual square-fronted chamfered modular pedestrian aspect housings with tight maintenance gap
+  const pedModTotalH = pedW; // 1:1 square front aspect housing
   const pedModBodyH = pedModTotalH - pedBevel * 2;
-  const pedModGeo = createChamferedHousingGeo(pedW - pedBevel * 2, Math.max(rearW - pedBevel * 2, 40), pedD, pedModBodyH, 18, pedBevel);
+  const pedModGeo = createChamferedHousingGeo(pedW - pedBevel * 2, Math.max(rearW - pedBevel * 2, 40), pedD, pedModBodyH, 6, pedBevel);
 
-  // Recessed inter-module mounting/cable connector neck bridging the maintenance gap
-  createCylMm(pedGroup, 22, 22, pedGap + pedBevel * 2 + 10, podMat, {
+  // Recessed inter-module mounting/cable connector neck bridging the tight maintenance gap
+  createCylMm(pedGroup, 22, 22, pedGap + pedBevel * 2 + 8, podMat, {
     z: mm(headBackZ + pedD * 0.42),
     name: 'ped_module_connector',
     label: 'Inter-Module Cable / Hinge Spigot',
@@ -775,7 +774,7 @@ export const TRAFFIC_LIGHT_MODELS = [
       const poleDia = 114.3;
       const poleH = Number(params.poleHeight) || 3600;
       const lensDia = Number(params.lensDia) || 200;
-      const headH = (lensDia === 300 ? 355 : 265) * 2 + lensDia + (lensDia === 300 ? 92 : 80);
+      const headH = lensDia === 300 ? 1084 : 792;
       const headBotY = poleH - 120 - headH;
 
       addSignalPole(group, poleDia, poleH, mats);
@@ -854,7 +853,7 @@ export const TRAFFIC_LIGHT_MODELS = [
       const poleDia = 114.3;
       const poleH = Number(params.poleHeight) || 3700;
       const lensDia = Number(params.lensDia) || 200;
-      const headH = (lensDia === 300 ? 355 : 265) * 2 + lensDia + (lensDia === 300 ? 92 : 80);
+      const headH = lensDia === 300 ? 1084 : 792;
       const vehBotY = poleH - 120 - headH;
       const pedBotY = Math.max(2050, vehBotY - 360);
 
