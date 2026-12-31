@@ -348,11 +348,15 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
     addPoleCollarMm(group, poleDiaMm, by, 44, 0, armLen + 18, bracketMat, mats.stainlessSteel, 'veh_mount');
   }
 
-  // Optional pill-shaped black contrast backing board with crisp white front border (TPDM Vol. 4)
+  // Optional pill-shaped black contrast backing board with crisp 50mm white border
+  // TPDM Vol. 4 lists no fabrication table; TPDM Vol. 2 Ch. 3 reserve widths imply ~+350mm width for Ø200
+  // (1.65m w/ board vs 1.30m w/o) and 50mm white border matches UK TSRGD (45–55mm) convention.
   if (showBackingBoard) {
-    const bbW = headW + 220;
-    const bbH = headH + 240;
-    const borderW = 26;
+    const sidePad = is300 ? 185 : 175;
+    const topBotPad = is300 ? 210 : 195;
+    const bbW = headW + sidePad * 2;
+    const bbH = headH + topBotPad * 2;
+    const borderW = 50;
     const bbZ = headBackZ + headD - 42;
 
     const makePillPath = (wMm, hMm, isHole = false) => {
@@ -394,7 +398,7 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
       y: mm(headCenterY),
       z: mm(bbZ + 6),
       name: 'veh_backing_border',
-      label: 'Backing Board White Border (TPDM Vol. 4)',
+      label: 'Backing Board White Border (50 mm nominal)',
       dimsMm: `${borderW} mm border`,
     });
   }
