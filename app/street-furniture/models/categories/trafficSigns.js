@@ -152,11 +152,13 @@ function addRdsChannelMm(parent, xMm, yMm, zFrontWebMm, widthXMm, heightYMm, fla
 
 function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
   const { poleOD, bpW, bpThk, boltCount, boltDia, boltEmbed, gussetCount, footB, footD, pedS, pedD } = spec;
+  const surroundH = 300; // H 2217: Finished ground level (y=0) is 300mm above top of concrete foundation pedestal
+  const pedTopY = -surroundH;
   const groutThk = 25; // H 2217: 25 thick approved grout to base
   const slabH = 800; // H 2219: 800mm thick concrete footing slab
   const blindH = 75; // H 2219: 75mm blinding layer
-  const bpBotY = groutThk;
-  const bpTopY = groutThk + bpThk;
+  const bpBotY = pedTopY + groutThk;
+  const bpTopY = bpBotY + bpThk;
 
   // Main footing center: align directly under single pole (I–IIIA, incl. unbalanced cantilever IA–IIIA),
   // or center between twin poles (IV–V) per H 2219 Plan of Footing / Section L-L & M-M.
@@ -165,7 +167,7 @@ function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
   // Blinding layer (Grade 10, 75mm) below slab
   const blindMesh = createBoxMm(group, footB + 100, blindH, footD + 100, mats.concreteFooting, {
     x: mm(footCenterX),
-    y: mm(-(pedD + slabH + blindH / 2)),
+    y: mm(pedTopY - pedD - slabH - blindH / 2),
     z: mm(poleZMm),
     isFooting: true,
     name: 'blinding_layer',
@@ -178,7 +180,7 @@ function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
   // Main footing slab (Grade 30/20, B×D×800)
   const slabMesh = createBoxMm(group, footB, slabH, footD, mats.concreteFooting, {
     x: mm(footCenterX),
-    y: mm(-(pedD + slabH / 2)),
+    y: mm(pedTopY - pedD - slabH / 2),
     z: mm(poleZMm),
     isFooting: true,
     name: 'footing_slab',
@@ -188,11 +190,11 @@ function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
   });
   slabMesh.receiveShadow = false;
 
-  // Per-pole pedestal, grout, surround, base plate, gussets, holding-down bolts & plastic caps
+  // Per-pole pedestal, buried grout/baseplate/gussets/bolts, and Grade 20/20 surround up to FGL (y=0)
   for (const px of poleXs) {
-    const pedMesh = createBoxMm(group, pedS, pedD - 3, pedS, mats.concreteFooting, {
+    const pedMesh = createBoxMm(group, pedS, pedD, pedS, mats.concreteFooting, {
       x: mm(px),
-      y: mm(-(pedD - 3) / 2 - 3),
+      y: mm(pedTopY - pedD / 2),
       z: mm(poleZMm),
       isFooting: true,
       name: 'footing_pedestal',
@@ -202,42 +204,44 @@ function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
     });
     pedMesh.receiveShadow = false;
 
-    // 25mm approved grout bed under base plate
+    // 25mm approved grout bed under base plate (y = -300..-275 mm)
     createBoxMm(group, bpW + 40, groutThk, bpW + 40, mats.mortarBed || mats.concreteExposed, {
       x: mm(px),
-      y: mm(groutThk / 2),
+      y: mm(pedTopY + groutThk / 2),
       z: mm(poleZMm),
+      isFooting: true,
       name: 'base_grout',
       label: '25mm Approved Grout to Base (H 2217)',
       dimsMm: `${bpW + 40} × ${bpW + 40} × 25 mm`,
       materialName: 'Approved Non-Shrink Cementitious Grout',
     });
 
-    // Concrete surround Grade 20/20 apron around grout base (nominal 5% fall)
-    const collarGeo = new THREE.CylinderGeometry(mm((bpW + 40) * 0.72), mm(pedS * 0.71), mm(groutThk), 4);
-    collarGeo.rotateY(Math.PI / 4);
-    addMesh(group, collarGeo, mats.concreteExposed, {
+    // Concrete surround Grade 20/20 encapsulating base plate, gussets & bolts up to Finished Ground Level (y=0, 5% fall)
+    const surroundMesh = createBoxMm(group, pedS, surroundH - 2, pedS, mats.concreteFooting, {
       x: mm(px),
-      y: mm(groutThk / 2),
+      y: mm(-surroundH / 2 - 1),
       z: mm(poleZMm),
+      isFooting: true,
       name: 'concrete_surround',
-      label: 'Concrete Surround Grade 20/20 (5% fall)',
-      dimsMm: `${pedS} × ${pedS} mm surround`,
+      label: 'Concrete Surround Grade 20/20 (300 mm, H 2217)',
+      dimsMm: `${pedS} × ${pedS} × ${surroundH} mm (to FGL)`,
       materialName: 'Grade 20/20 Concrete Surround (H 2217)',
     });
+    surroundMesh.receiveShadow = true;
 
-    // M.S. Base plate
+    // M.S. Base plate (buried below FGL at y = -275 mm)
     createBoxMm(group, bpW, bpThk, bpW, mats.galvanizedSteel, {
       x: mm(px),
       y: mm(bpBotY + bpThk / 2),
       z: mm(poleZMm),
+      isFooting: true,
       name: 'ms_base_plate',
       label: `M.S. Base Plate (${bpW}×${bpW}×${bpThk} thk)`,
       dimsMm: `${bpW} × ${bpW} × ${bpThk} mm`,
       materialName: 'Grade S355J2G4 Steel · Hot-Dip Galvanized',
     });
 
-    // 16mm thick gusset plates (H 2217: 4 orthogonal for I–IIIA; 6 at 60° intervals for IV–V)
+    // 16mm thick gusset plates (H 2217: 4 orthogonal for I–IIIA; 6 at 60° intervals for IV–V, buried below FGL)
     const gussetGroup = new THREE.Group();
     gussetGroup.position.set(mm(px), 0, mm(poleZMm));
     const innerR = poleOD / 2;
@@ -246,9 +250,12 @@ function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
       const ang = (g * Math.PI * 2) / gussetCount;
       addRdsGussetMm(gussetGroup, innerR, outerR, 100, 16, ang, bpTopY, mats.galvanizedSteel);
     }
+    gussetGroup.traverse((o) => {
+      if (o.isMesh) o.userData.isFooting = true;
+    });
     group.add(gussetGroup);
 
-    // Holding-down bolts (stainless steel) + anchor angles + plastic caps (H 2217)
+    // Holding-down bolts (stainless steel) + anchor angles + plastic caps (H 2217, buried below FGL)
     const halfOff = bpW / 2 - 60;
     const boltOffsets = boltCount === 6
       ? [
@@ -280,6 +287,7 @@ function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
         x: mm(px + bx),
         y: mm(bpTopY + capH / 2),
         z: mm(poleZMm + bz),
+        isFooting: true,
         name: 'bolt_plastic_cap',
         label: 'Plastic Cap & Silicone Seal (H 2217)',
         dimsMm: `Ø${Math.round(capR * 2)} × ${Math.round(capH)} mm`,
@@ -993,8 +1001,8 @@ function buildDirectionalSign(typeKey, signW, signH, clearH, showFloodlight, mat
     poleZMm = frontZMm - 3 - 255 - spec.poleOD / 2;
   }
 
-  // Pole(s) extend from top of baseplate (grout + bpThk) to 50mm below sign top (H 2212A)
-  const poleBotY = 25 + spec.bpThk;
+  // Pole(s) extend from top of buried baseplate (y = -300 + 25 + bpThk per H 2217) to 50mm below sign top (H 2212A)
+  const poleBotY = -300 + 25 + spec.bpThk;
   const poleTopY = clearH + clampedH - 50;
   const poleLen = poleTopY - poleBotY;
 
@@ -1038,7 +1046,7 @@ function buildDirectionalSign(typeKey, signW, signH, clearH, showFloodlight, mat
     dimensionsMm: {
       length: Math.max(clampedW, spec.footB),
       width: showFloodlight ? 1900 : spec.footD,
-      height: (showFloodlight ? clearH + clampedH + 370 : clearH + clampedH) + spec.pedD + 875,
+      height: (showFloodlight ? clearH + clampedH + 370 : clearH + clampedH) + 300 + spec.pedD + 875,
     },
     summary: `H 2212A Type ${typeKey} · ${clampedW}×${clampedH} (${areaM2} m²) · Ø${spec.poleOD}×${spec.poleThk} CHS · Clear ${clearH}mm`,
   };
