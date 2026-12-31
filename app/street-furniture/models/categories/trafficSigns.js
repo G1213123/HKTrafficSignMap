@@ -153,9 +153,13 @@ function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
   const bpBotY = groutThk;
   const bpTopY = groutThk + bpThk;
 
+  // Main footing center: align directly under single pole (I–IIIA, incl. unbalanced cantilever IA–IIIA),
+  // or center between twin poles (IV–V) per H 2219 Plan of Footing / Section L-L & M-M.
+  const footCenterX = poleXs.length === 1 ? poleXs[0] : 0;
+
   // Blinding layer (Grade 10, 75mm) below slab
   const blindMesh = createBoxMm(group, footB + 100, blindH, footD + 100, mats.concreteFooting, {
-    x: 0,
+    x: mm(footCenterX),
     y: mm(-(pedD + slabH + blindH / 2)),
     z: mm(poleZMm),
     isFooting: true,
@@ -168,7 +172,7 @@ function addRdsAnchorageAndFooting(group, spec, poleXs, poleZMm, mats) {
 
   // Main footing slab (Grade 30/20, B×D×800)
   const slabMesh = createBoxMm(group, footB, slabH, footD, mats.concreteFooting, {
-    x: 0,
+    x: mm(footCenterX),
     y: mm(-(pedD + slabH / 2)),
     z: mm(poleZMm),
     isFooting: true,
@@ -448,86 +452,138 @@ function addRdsSignPanelsAndFrame(group, signW, signH, clearH, poleXs, poleZMm, 
       }
     }
   } else {
-    // H 2215 / H 2216 Unbalanced cantilever: 90×50×5 RHS arms + Ø240×10 twin circular flange plates + gussets
+    // H 2215 / H 2216 Unbalanced cantilever:
+    // Pole -> 50mm stem plate -> twin Ø240×10 flange plates -> 90×50×5 RHS arm (below rail)
+    // -> horizontal 140×200×10 connecting plates (Section D-D) bolted with twin Ø12 S.S. bolts
     const px = poleXs[0];
-    const rhsCenterZ = poleZMm + spec.poleOD / 2 + 55;
-    const rhsLen = Math.max(400, signW - 150);
-    const rhsCenterX = 0; // spans full rail width behind sign
+    const poleFrontZ = poleZMm + spec.poleOD / 2;
+    const stemDepth = 50; // Section H-H: 50mm standoff plate between pole & Ø240 flange pair
+    const flangeBackZ = poleFrontZ + stemDepth;
+    const flangeCenterZ = flangeBackZ + 10; // 2 Nos. 10mm plates = 20mm thick
+    const flangeFrontZ = flangeBackZ + 20;
+    const rhsBackZ = flangeFrontZ;
+    const rhsCenterZ = rhsBackZ + 45; // 90mm deep in Z
+    const rhsLeftX = px - 55;
+    const rhsRightX = signW / 2 - 75;
+    const rhsLen = Math.max(400, rhsRightX - rhsLeftX);
+    const rhsCenterX = (rhsLeftX + rhsRightX) / 2;
+
     for (const ry of allRailYs) {
-      // 90×50×5 RHS horizontal arm (90mm deep in Z, 50mm tall in Y per H 2216 Section D-D/G-G/H-H)
-      createBoxMm(group, rhsLen, 50, 90, mats.galvanizedSteel, {
-        x: mm(rhsCenterX),
-        y: mm(ry),
-        z: mm(rhsCenterZ),
-        name: 'cantilever_rhs',
-        label: '90×50×5 RHS Cantilever Arm (H 2215/2216)',
-        dimsMm: `${rhsLen} × 90 × 50 mm`,
+      const isTeeRail = teeYs.includes(ry);
+      // Underside of rail flange/web that the horizontal 10mm connecting plate bolts directly beneath
+      const railBotY = isTeeRail ? ry - 6.5 : (ry === topAngleY ? ry - 7 : ry);
+      const plateBotY = railBotY - 10;
+      const rhsCenterY = plateBotY - 25; // 50mm tall RHS sits flush beneath the 10mm connecting plates
+
+      // 10mm vertical cruciform stem plate welding pole to rear Ø240 circular flange plate (Section E-E / H-H)
+      createBoxMm(group, 10, 220, stemDepth + 12, mats.galvanizedSteel, {
+        x: mm(px),
+        y: mm(rhsCenterY),
+        z: mm(poleFrontZ + stemDepth / 2 - 6),
+        name: 'rhs_stem_plate',
+        label: '10mm Steel Stem Plate (Section E-E / H-H)',
+        dimsMm: `220 × ${stemDepth} × 10 mm`,
       });
-      // 105×65×10 end capping plate at RHS free end
-      createBoxMm(group, 10, 65, 105, mats.galvanizedSteel, {
-        x: mm(rhsLen / 2 + 5),
-        y: mm(ry),
-        z: mm(rhsCenterZ),
-        name: 'rhs_end_cap',
-        label: '105×65×10 M.S. Capping Plate (H 2216)',
-        dimsMm: '105 × 65 × 10 mm',
-      });
+
       // 2 Nos. Ø240×10 circular flange plates + 4 × M20 S.S. bolts (Detail 6 / Section E-E / F-F)
-      const flangeZ = poleZMm + spec.poleOD / 2 + 10;
       createCylMm(group, 120, 120, 20, mats.galvanizedSteel, {
         x: mm(px),
-        y: mm(ry),
-        z: mm(flangeZ),
+        y: mm(rhsCenterY),
+        z: mm(flangeCenterZ),
         rx: Math.PI / 2,
         name: 'rhs_flange_pair',
         label: '2 Nos. Ø240×10 Steel Flange Plates (Detail 6)',
         dimsMm: 'Ø240 × 10 thk (×2)',
       }, 24);
       for (const [bx, by] of [[-55, -60], [55, -60], [-55, 60], [55, 60]]) {
-        createCylMm(group, 10, 10, 36, mats.stainlessSteel, {
+        createCylMm(group, 10, 10, 38, mats.stainlessSteel, {
           x: mm(px + bx),
-          y: mm(ry + by),
-          z: mm(flangeZ),
+          y: mm(rhsCenterY + by),
+          z: mm(flangeCenterZ),
           rx: Math.PI / 2,
           name: 'm20_flange_bolt',
           label: 'M20 S.S. Bolt w/ Nylon Washers (Detail 6)',
           dimsMm: 'Ø20 mm (22mm dia. hole)',
         }, 8);
       }
-      // 70×50×10 triangular steel gusset plate below RHS (Section G-G / H-H)
-      const gShape = new THREE.Shape();
-      gShape.moveTo(0, 0);
-      gShape.lineTo(mm(70), 0);
-      gShape.lineTo(0, -mm(50));
-      gShape.closePath();
-      const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: mm(10), bevelEnabled: false });
-      gGeo.rotateY(-Math.PI / 2);
-      gGeo.translate(mm(5), 0, 0);
-      addMesh(group, gGeo, mats.galvanizedSteel, {
-        x: mm(px),
-        y: mm(ry - 25),
-        z: mm(flangeZ + 10),
-        name: 'rhs_gusset',
-        label: '70×50×10 Steel Gusset Plate (H 2216)',
-        dimsMm: '70 × 50 × 10 mm',
+
+      // 90×50×5 RHS horizontal cantilever arm (90mm deep in Z, 50mm tall in Y per H 2216)
+      createBoxMm(group, rhsLen, 50, 90, mats.galvanizedSteel, {
+        x: mm(rhsCenterX),
+        y: mm(rhsCenterY),
+        z: mm(rhsCenterZ),
+        name: 'cantilever_rhs',
+        label: '90×50×5 RHS Cantilever Arm (H 2215/2216)',
+        dimsMm: `${Math.round(rhsLen)} × 90 × 50 mm`,
       });
-      // 140×200×10 steel connecting plates tying RHS to rails (Section D-D)
-      const isTeeRail = teeYs.includes(ry);
-      const railRearZ = backFaceZ - (isTeeRail ? 102 : 65);
-      const rhsFrontZ = rhsCenterZ + 45;
-      const connDepth = Math.max(10, railRearZ - rhsFrontZ);
-      const plateCount = Math.max(2, Math.floor(rhsLen / 650));
+      // 105×65×10 end capping plate at RHS free end
+      createBoxMm(group, 10, 65, 105, mats.galvanizedSteel, {
+        x: mm(rhsRightX + 5),
+        y: mm(rhsCenterY),
+        z: mm(rhsCenterZ),
+        name: 'rhs_end_cap',
+        label: '105×65×10 M.S. Capping Plate (H 2216)',
+        dimsMm: '105 × 65 × 10 mm',
+      });
+
+      // Twin 70×50×10 triangular steel gusset plates above & below RHS (Section G-G / H-H)
+      for (const gySign of [-1, 1]) {
+        const gShape = new THREE.Shape();
+        gShape.moveTo(0, 0);
+        gShape.lineTo(mm(70), 0);
+        gShape.lineTo(0, mm(gySign * 50));
+        gShape.closePath();
+        const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: mm(10), bevelEnabled: false });
+        gGeo.rotateY(-Math.PI / 2);
+        gGeo.translate(mm(5), 0, 0);
+        addMesh(group, gGeo, mats.galvanizedSteel, {
+          x: mm(px),
+          y: mm(rhsCenterY + gySign * 25),
+          z: mm(flangeFrontZ),
+          name: 'rhs_gusset',
+          label: '70×50×10 Steel Gusset Plate (H 2216)',
+          dimsMm: '70 × 50 × 10 mm',
+        });
+      }
+
+      // Horizontal 140×200×10 steel connecting plates (Section C-C / D-D):
+      // 200 mm wide (X) × 10 mm thick (Y) × 140 mm deep (Z), resting flat on top of RHS
+      // and bolted flush beneath the tee web / stiffening angle flange via 2 × Ø12 S.S. bolts
+      const plateSpanStart = px + 260;
+      const plateSpanEnd = rhsRightX - 150;
+      const plateCount = Math.max(2, Math.floor((plateSpanEnd - plateSpanStart) / 600) + 1);
+      const plateZCenter = rhsBackZ + 70; // spans rhsBackZ .. rhsBackZ + 140 (across 90mm RHS + 50mm forward under rail)
+      const boltZ = backFaceZ - 48; // cleanly hits horizontal tee web (-102..-13) and angle flange (-65..-7)
       for (let i = 0; i < plateCount; i++) {
-        const tx = px + 260 + ((rhsLen / 2 - px - 340) * i) / Math.max(1, plateCount - 1);
-        if (tx > rhsLen / 2 - 40) continue;
-        createBoxMm(group, 140, 140, connDepth, mats.galvanizedSteel, {
+        const tx = plateCount === 1
+          ? (plateSpanStart + plateSpanEnd) / 2
+          : plateSpanStart + ((plateSpanEnd - plateSpanStart) * i) / (plateCount - 1);
+        createBoxMm(group, 200, 10, 140, mats.galvanizedSteel, {
           x: mm(tx),
-          y: mm(ry),
-          z: mm(rhsFrontZ + connDepth / 2),
+          y: mm(plateBotY + 5),
+          z: mm(plateZCenter),
           name: 'rhs_connecting_plate',
           label: '140×200×10 Steel Connecting Plate (Section D-D)',
-          dimsMm: '140 × 200 × 10 mm',
+          dimsMm: '200 × 140 × 10 mm',
         });
+        // Twin Ø12 S.S. vertical bolts with hex heads/nuts & nylon washers (50 | 100 | 50 per Section C-C)
+        for (const bxOff of [-50, 50]) {
+          createCylMm(group, 6, 6, 36, mats.stainlessSteel, {
+            x: mm(tx + bxOff),
+            y: mm(railBotY + 1),
+            z: mm(boltZ),
+            name: 'm12_conn_bolt',
+            label: 'Ø12 S.S. Bolt w/ Nylon Washers (Section D-D)',
+            dimsMm: 'Ø12 mm',
+          }, 8);
+          createCylMm(group, 10, 10, 8, mats.stainlessSteel, {
+            x: mm(tx + bxOff),
+            y: mm(plateBotY - 4),
+            z: mm(boltZ),
+            name: 'm12_conn_nut',
+            label: 'Ø12 S.S. Hex Nut',
+          }, 6);
+        }
       }
     }
   }
@@ -887,9 +943,11 @@ function buildDirectionalSign(typeKey, signW, signH, clearH, showFloodlight, mat
     poleZMm = frontZMm - 3 - 128 - spec.chanW - spec.poleOD / 2;
   } else {
     // Unbalanced single pole (Types IA, IIA, IIIA): pole near left edge (H 2216 Section C-C: ≤100mm edge to pole face)
+    // Section D-D/H-H stack from backFaceZ rearward: 45mm gap under rail -> 140mm plate spans backFaceZ-185..-45,
+    // 90mm RHS (-185..-95), twin Ø240×10 flange plates (-205..-185), 50mm stem (-255..-205), then pole center.
     const offsetX = -clampedW / 2 + Math.min(260, spec.poleOD / 2 + 100);
     poleXs = [offsetX];
-    poleZMm = frontZMm - 3 - 105 - 90 - 20 - spec.poleOD / 2;
+    poleZMm = frontZMm - 3 - 255 - spec.poleOD / 2;
   }
 
   // Pole(s) extend from top of baseplate (grout + bpThk) to 50mm below sign top (H 2212A)
