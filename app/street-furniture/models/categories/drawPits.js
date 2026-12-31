@@ -1945,25 +1945,132 @@ export const DRAW_PIT_MODELS = [
 
   {
     id: 'h2146c',
-    drawingNo: 'H 2146C',
+    drawingNo: 'H 2146C / H 2167A',
     title: 'Traffic Signal Pole Foundation & Mini-Drawpit',
     category: 'Roadside Infrastructure & Pits',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2146c.pdf',
-    description: 'Concrete foundation block (600×600×1200mm Grade 20/20) for 100mm NB (Ø114.3) traffic signal pole with 180×80 cable entry slot and adjacent 400×400 (300×200 internal) mini-drawpit with H 2166B cover.',
+    description: 'Concrete foundation block for traffic signal pole (H 2146C: 600×600×1200mm, Ø114.3 pole, optional adjacent mini-drawpit) or T125B traffic controller base (H 2167A: 600×600×760mm, Ø168×1626mm pole & 500×400 earth/drawpit).',
     specs: {
-      steel: '100 NB (Ø114.3) G.I. Signal Pole Stub + H 2166B Pressed Angle Cover',
-      concrete: 'Grade 20/20 (600×600×1200mm block + 400×400×350mm mini-drawpit)',
-      finish: 'HDG Cover & Pole; Ø100 UPVC Outgoing Signal Duct',
-      notes: '180×80mm cable entry slot faces directly into the 300×100 opening of the mini-drawpit.',
+      steel: '100 NB (Ø114.3) Signal Pole (H 2146C) or Ø168×1626mm Controller Pole (H 2167A) + H 2166B Cover',
+      concrete: 'Grade 20/20 Block (600×600×1200 or 760mm) + 500×400 Earth/Mini-Drawpit (H 2165B)',
+      finish: 'HDG Cover & Pole; Ø100 UPVC Outgoing Signal / Telecom / Power / Aspect Ducts',
+      notes: 'Switch Foundation Type to compare H 2146C signal pole foundation vs H 2167A T125B controller base.',
     },
     params: [
-      { key: 'includeMiniPit', label: 'Include Adjacent Mini-Drawpit', type: 'toggle', default: true },
+      {
+        key: 'variant',
+        label: 'Foundation Type',
+        type: 'select',
+        default: 'signal_pole',
+        options: [
+          { value: 'signal_pole', label: 'Traffic Signal Pole Foundation (H 2146C)' },
+          { value: 't125b', label: 'T125B Controller Base & Earth Pit (H 2167A)' },
+        ],
+      },
+      {
+        key: 'includeMiniPit',
+        label: 'Include Adjacent Mini-Drawpit',
+        type: 'toggle',
+        default: true,
+        showWhen: (p) => (p.variant || 'signal_pole') === 'signal_pole',
+      },
       { key: 'lidOffset', label: 'Lift Cover (Inspect Inside)', type: 'range', min: 0, max: 300, step: 25, default: 0, unit: 'mm' },
     ],
     build(params, mats) {
       const group = new THREE.Group();
-      const showPit = Boolean(params.includeMiniPit);
       const lidOffset = Number(params.lidOffset || 0);
+
+      if (params.variant === 't125b') {
+        const xBlock = -275;
+        const xPit = 275;
+
+        // 600×600×760mm Grade 20/20 foundation block
+        createBoxMm(group, 600, 760, 600, mats.concreteExposed, {
+          x: mm(xBlock),
+          y: mm(-380),
+          name: 't125b_foundation_block',
+          label: '600×600×760mm Controller Foundation Block',
+        });
+
+        // Ø168 × 1626mm controller pole (760mm embedded + 866mm above G.L.)
+        createHollowPipeMm(group, 154, 168, 1626, mats.galvanizedSteel, {
+          x: mm(xBlock + 70),
+          y: mm(-760 + 813),
+          rx: Math.PI / 2,
+          name: 't125b_controller_pole',
+          label: 'Ø168×1626mm T125B Controller Pole',
+        });
+        // Cable opening collar facing earth pit
+        createBoxMm(group, 80, 304, 102, mats.darkSteel, {
+          x: mm(xBlock + 170),
+          y: mm(-254),
+          name: 't125b_cable_opening',
+          label: '304×102 Cable Entry Opening',
+        });
+
+        // Abutting 500×400 outer / 300×200 internal earth & drawpit (H 2165B / H 2166B recessed flush at y=0)
+        createHollowRingMm(group, 500, 400, 408, 308, 78, mats.concreteExposed, {
+          x: mm(xPit),
+          y: mm(-39),
+          name: 'earth_pit_wall_recess',
+          label: 'Concrete Earth Pit Recessed Collar (flush at y=0)',
+        });
+        createHollowRingMm(group, 500, 400, 300, 200, 300, mats.concreteExposed, {
+          x: mm(xPit),
+          y: mm(-228),
+          name: 'earth_pit_walls',
+          label: 'Concrete Earth Pit Walls (H 2165B)',
+        });
+        createSlabWithHoleMm(group, 500, 400, 50, 50, mats.concreteExposed, {
+          x: mm(xPit),
+          y: mm(-403),
+          name: 'earth_pit_base',
+          label: '50mm Base Slab (Ø50 drain hole)',
+        });
+        buildPressedAngleCoverAssembly(group, mats, {
+          clearW: 300,
+          clearD: 200,
+          frameH: 78,
+          coverH: 75,
+          labelText: 'E&M',
+          topY: 0,
+          lidOffsetMm: lidOffset,
+          x: mm(xPit),
+        });
+
+        // Ø100 Telecom duct (+X), twin Ø100 Power ducts (+Z), Ø100 Aspect duct (-Z)
+        createHollowPipeMm(group, 100, 110, 400, mats.pvcDuct, {
+          x: mm(xPit + 350),
+          y: mm(-250),
+          ry: Math.PI / 2,
+          name: 'telecom_duct_100',
+          label: 'Ø100 Telecom Duct to ATC Drawpit',
+        });
+        for (const px of [-60, 60]) {
+          createHollowPipeMm(group, 100, 110, 360, mats.pvcDuct, {
+            x: mm(xPit + px),
+            y: mm(-280),
+            z: mm(300),
+            name: 'power_duct_100',
+            label: 'Ø100 Power Cable Duct',
+          });
+        }
+        createHollowPipeMm(group, 100, 110, 360, mats.pvcDuct, {
+          x: mm(xPit),
+          y: mm(-280),
+          z: mm(-300),
+          name: 'aspect_duct_100',
+          label: 'Ø100 Aspect Cable Duct',
+        });
+
+        return {
+          group,
+          dimensionsMm: { length: 1400, width: 960, height: 1626 + lidOffset },
+          summary: 'T125B Base (H 2167A · 600×600×760) + Ø168×1626 pole + H 2165B/2166B earth pit',
+        };
+      }
+
+      const showPit = Boolean(params.includeMiniPit);
       const xBlock = showPit ? -200 : 0;
 
       // 600×600×1200mm Grade 20/20 foundation block
@@ -2201,6 +2308,7 @@ export const DRAW_PIT_MODELS = [
 
   {
     id: 'h2167a',
+    hidden: true,
     drawingNo: 'H 2167A',
     title: 'T125B Traffic Controller Base & Earth Pit',
     category: 'Roadside Infrastructure & Pits',
@@ -2329,6 +2437,12 @@ export const DRAW_PIT_MODELS = [
       const lidOffset = Number(params.lidOffset || 0);
       const pitDepth = 550;
 
+      // 800×800 outer top recessed collar wall (flush with "TCS" cover top level at y = 0)
+      createHollowRingMm(group, 800, 800, 654, 654, 75, mats.concreteExposed, {
+        y: mm(-37.5),
+        name: 'et_pit_wall_recess',
+        label: 'Grade 20/20 Drawpit Recessed Collar (flush at y=0 with cover)',
+      });
       // 800×800 outer, 600×600 internal concrete drawpit (100mm walls)
       createHollowRingMm(group, 800, 800, 600, 600, pitDepth, mats.concreteExposed, {
         y: mm(-75 - pitDepth / 2),
