@@ -348,22 +348,54 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
     addPoleCollarMm(group, poleDiaMm, by, 44, 0, armLen + 18, bracketMat, mats.stainlessSteel, 'veh_mount');
   }
 
-  // Optional black contrast backing board with white border (clean layered separation — zero rear z-fighting)
+  // Optional pill-shaped black contrast backing board with crisp white front border (TPDM Vol. 4)
   if (showBackingBoard) {
-    const bbW = headW + 170;
-    const bbH = headH + 170;
+    const bbW = headW + 220;
+    const bbH = headH + 240;
+    const borderW = 26;
     const bbZ = headBackZ + headD - 42;
-    createBoxMm(group, bbW, bbH, 6, mats.whiteBand, {
+
+    const makePillPath = (wMm, hMm, isHole = false) => {
+      const r = mm(Math.min(wMm, hMm) / 2);
+      const halfStraight = mm(Math.max(0, hMm / 2 - Math.min(wMm, hMm) / 2));
+      const p = isHole ? new THREE.Path() : new THREE.Shape();
+      if (!isHole) {
+        p.absarc(0, halfStraight, r, 0, Math.PI, false);
+        p.absarc(0, -halfStraight, r, Math.PI, Math.PI * 2, false);
+      } else {
+        p.absarc(0, halfStraight, r, Math.PI, 0, true);
+        p.absarc(0, -halfStraight, r, 0, -Math.PI, true);
+      }
+      p.closePath();
+      return p;
+    };
+
+    const boardGeo = new THREE.ExtrudeGeometry(makePillPath(bbW, bbH, false), {
+      depth: mm(6),
+      bevelEnabled: false,
+      curveSegments: 36,
+    });
+    addMesh(group, boardGeo, mats.paintedBlack, {
       y: mm(headCenterY),
       z: mm(bbZ),
+      name: 'veh_backing_board',
+      label: 'Contrast Signal Backing Board (Pill Shape)',
+      dimsMm: `${bbW} × ${bbH} × 6 mm`,
+    });
+
+    const borderShape = makePillPath(bbW, bbH, false);
+    borderShape.holes.push(makePillPath(bbW - borderW * 2, bbH - borderW * 2, true));
+    const borderGeo = new THREE.ExtrudeGeometry(borderShape, {
+      depth: mm(2),
+      bevelEnabled: false,
+      curveSegments: 36,
+    });
+    addMesh(group, borderGeo, mats.whiteBand, {
+      y: mm(headCenterY),
+      z: mm(bbZ + 6),
       name: 'veh_backing_border',
       label: 'Backing Board White Border (TPDM Vol. 4)',
-    });
-    createBoxMm(group, bbW - 44, bbH - 44, 4, mats.paintedBlack, {
-      y: mm(headCenterY),
-      z: mm(bbZ + 5),
-      name: 'veh_backing_board',
-      label: 'Contrast Signal Backing Board',
+      dimsMm: `${borderW} mm border`,
     });
   }
 
