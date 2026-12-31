@@ -126,21 +126,26 @@ function addRdsGussetMm(parent, innerR, outerR, heightMm, thkMm, angleRad, yBott
   });
 }
 
-function addRdsChannelMm(parent, xMm, yMm, zBackWebMm, lenMm, webHeightMm, flangeDepthMm, thkMm, mat, label) {
-  // U-channel oriented horizontally: web faces +Z (sign), flanges extend rearward (-Z) to weld onto pole
-  const innerZ = zBackWebMm;
-  createBoxMm(parent, lenMm, webHeightMm, thkMm, mat, {
-    x: mm(xMm), y: mm(yMm), z: mm(innerZ - thkMm / 2),
-    name: 'pole_channel_web', label,
-    dimsMm: `${lenMm} × ${flangeDepthMm} × ${webHeightMm} mm`,
+function addRdsChannelMm(parent, xMm, yMm, zFrontWebMm, widthXMm, heightYMm, flangeDepthMm, thkMm, mat, label) {
+  // H 2214 Section B-B: U-channel with flat vertical web facing +Z (welded to angle cleat)
+  // and two side flanges (±X) extending rearward (-Z) to straddle and weld solidly onto the circular pole.
+  createBoxMm(parent, widthXMm, heightYMm, thkMm, mat, {
+    x: mm(xMm),
+    y: mm(yMm),
+    z: mm(zFrontWebMm - thkMm / 2),
+    name: 'pole_channel_web',
+    label,
+    dimsMm: `${widthXMm} × ${flangeDepthMm} × ${heightYMm} mm`,
   });
-  for (const sy of [-1, 1]) {
-    createBoxMm(parent, lenMm, thkMm, flangeDepthMm - thkMm, mat, {
-      x: mm(xMm),
-      y: mm(yMm + sy * (webHeightMm / 2 - thkMm / 2)),
-      z: mm(innerZ - thkMm - (flangeDepthMm - thkMm) / 2),
-      name: 'pole_channel_flange', label,
-      dimsMm: `${lenMm} × ${flangeDepthMm} × ${thkMm} mm`,
+  const sideLen = Math.max(10, flangeDepthMm - thkMm);
+  for (const sx of [-1, 1]) {
+    createBoxMm(parent, thkMm, heightYMm, sideLen, mat, {
+      x: mm(xMm + sx * (widthXMm / 2 - thkMm / 2)),
+      y: mm(yMm),
+      z: mm(zFrontWebMm - thkMm - sideLen / 2),
+      name: 'pole_channel_flange',
+      label,
+      dimsMm: `${widthXMm} × ${flangeDepthMm} × ${heightYMm} mm`,
     });
   }
 }
@@ -414,40 +419,75 @@ function addRdsSignPanelsAndFrame(group, signW, signH, clearH, poleXs, poleZMm, 
 
   // Rail-to-pole connections
   const allRailYs = [topAngleY, ...teeYs, botAngleY];
-  const chanBackWebZ = backFaceZ - 128;
-  const cleatDepth = 63; // flush from top/bottom angle flange rear (backFaceZ - 65) to channel web (backFaceZ - 128)
+  const chanFrontWebZ = backFaceZ - 125; // H 2214: 65mm rail + 60mm cleat zone = 125mm to channel front face
   if (spec.balanced) {
-    // H 2214 Section B-B: 100×65×7 angle cleats + horizontal channel welded to pole
+    // H 2214 Section B-B: L-shaped 100×65×7 angle cleats bolted directly onto rails (zero gap)
+    // and welded flush to U-channels whose side flanges wrap tightly onto the circular CHS pole.
+    const chanThk = spec.chanW >= 80 ? 10 : 8;
+    const cleatLenX = spec.chanLen; // 150 (I–II) or 200 (III–V)
+    const boltOffX = cleatLenX >= 180 ? 55 : 38;
     for (const px of poleXs) {
       for (const ry of allRailYs) {
+        const isTeeRail = teeYs.includes(ry);
+        // Top of horizontal rail web/flange where the 100×65×7 angle cleat bolts flush (zero air gap!)
+        const railTopY = isTeeRail
+          ? ry + 6.5
+          : (ry === topAngleY ? ry : ry + 7);
+        // Channel vertical center aligned cleanly behind the cleat's 65mm vertical leg
+        const chanCenterY = isTeeRail ? ry - 15 : (ry === topAngleY ? ry - 25 : ry - 18);
+
         addRdsChannelMm(
-          group, px, ry, chanBackWebZ,
-          spec.chanLen, 90, spec.chanW, 10,
+          group, px, chanCenterY, chanFrontWebZ,
+          spec.chanH, 90, spec.chanW, chanThk,
           mats.galvanizedSteel,
           `${spec.chanLabel} Welded to Pole (H 2214)`
         );
-        // Twin 100×65×7 angle cleats (150mm long) bolted with M16 S.S. bolts
-        for (const cyOff of [-36, 36]) {
-          createBoxMm(group, 150, 7, cleatDepth, mats.galvanizedSteel, {
-            x: mm(px),
-            y: mm(ry + cyOff),
-            z: mm(backFaceZ - 65 - cleatDepth / 2),
-            name: 'angle_cleat',
-            label: '100×65×7 Angle Cleat (150 long, H 2214)',
-            dimsMm: '150 × 65 × 100 × 7 mm',
-          });
-        }
-        // M16 S.S. bolts connecting cleat to channel
-        for (const bxOff of [-55, 55]) {
-          createCylMm(group, 8, 8, 22, mats.stainlessSteel, {
+
+        // L-shaped 100×65×7 angle cleat:
+        // 1) Horizontal 100mm leg resting flush on top of tee web / stiffening angle flange
+        createBoxMm(group, cleatLenX, 7, 100, mats.galvanizedSteel, {
+          x: mm(px),
+          y: mm(railTopY + 3.5),
+          z: mm(chanFrontWebZ + 50), // spans backFaceZ - 125 .. backFaceZ - 25
+          name: 'angle_cleat_horiz',
+          label: `100×65×7 Angle Cleat (${cleatLenX} long, H 2214)`,
+          dimsMm: `${cleatLenX} × 100 × 65 × 7 mm`,
+        });
+        // 2) Vertical 65mm leg dropping straight down, welded flush onto the channel front web
+        createBoxMm(group, cleatLenX, 65, 7, mats.galvanizedSteel, {
+          x: mm(px),
+          y: mm(railTopY + 7 - 32.5),
+          z: mm(chanFrontWebZ + 3.5),
+          name: 'angle_cleat_vert',
+          label: `100×65×7 Angle Cleat (${cleatLenX} long, H 2214)`,
+          dimsMm: `${cleatLenX} × 100 × 65 × 7 mm`,
+        });
+
+        // Twin vertical M16 S.S. bolts with nylon washers & hex nuts clamping cleat flush to rail
+        const boltZ = backFaceZ - 48; // hits both 100×65×7 angle flange (-65..-7) & 133×102×13 tee web (-102..-13)
+        for (const bxOff of [-boltOffX, boltOffX]) {
+          createCylMm(group, 8, 8, 42, mats.stainlessSteel, {
             x: mm(px + bxOff),
-            y: mm(ry),
-            z: mm(chanBackWebZ - 6),
-            rx: Math.PI / 2,
+            y: mm(railTopY - 2),
+            z: mm(boltZ),
             name: 'm16_cleat_bolt',
             label: 'M16 S.S. Bolt w/ Nylon Washers (H 2214)',
             dimsMm: 'M16 (18mm dia. hole)',
           }, 8);
+          createCylMm(group, 13, 13, 10, mats.stainlessSteel, {
+            x: mm(px + bxOff),
+            y: mm(railTopY + 12),
+            z: mm(boltZ),
+            name: 'm16_cleat_bolt_head',
+            label: 'M16 S.S. Bolt Head & Washer',
+          }, 6);
+          createCylMm(group, 13, 13, 10, mats.stainlessSteel, {
+            x: mm(px + bxOff),
+            y: mm(isTeeRail ? railTopY - 18 : railTopY - 12),
+            z: mm(boltZ),
+            name: 'm16_cleat_hex_nut',
+            label: 'M16 S.S. Hex Nut & Washer',
+          }, 6);
         }
       }
     }
@@ -932,15 +972,18 @@ function buildDirectionalSign(typeKey, signW, signH, clearH, showFloodlight, mat
   let poleZMm = 0;
   if (spec.doublePole) {
     // H 2212A: clearance 1500–2500mm, side overhang ≤1250mm
+    // H 2214 Section B-B: pole front sits inside the U-channel flanges so both side flanges weld solidly onto the cylinder
+    const chanThk = spec.chanW >= 80 ? 10 : 8;
     const halfSpacing = Math.max(750 + spec.poleOD / 2, Math.min(1250 + spec.poleOD / 2, clampedW * 0.28));
     const maxOverhang = 1250;
     const minHalf = Math.max(halfSpacing, clampedW / 2 - maxOverhang);
     const clampedHalf = Math.min(minHalf, clampedW / 2 - 220);
     poleXs = [-clampedHalf, clampedHalf];
-    poleZMm = frontZMm - 3 - 128 - spec.chanW - spec.poleOD / 2;
+    poleZMm = frontZMm - 3 - 125 - chanThk - 12 - spec.poleOD / 2;
   } else if (spec.balanced) {
+    const chanThk = spec.chanW >= 80 ? 10 : 8;
     poleXs = [0];
-    poleZMm = frontZMm - 3 - 128 - spec.chanW - spec.poleOD / 2;
+    poleZMm = frontZMm - 3 - 125 - chanThk - 12 - spec.poleOD / 2;
   } else {
     // Unbalanced single pole (Types IA, IIA, IIIA): pole near left edge (H 2216 Section C-C: ≤100mm edge to pole face)
     // Section D-D/H-H stack from backFaceZ rearward: 45mm gap under rail -> 140mm plate spans backFaceZ-185..-45,
