@@ -285,14 +285,55 @@ function addGmsLBracketMm(parent, poleDiaMm, mountSurfaceY, isTop, ry, headBackZ
     dimsMm: `${armW} × ${vertLegH} × ${plateT} mm`,
   });
 
-  // 5. Twin stainless-steel strap bands wrapping the pole to hold the vertical leg
+  // 5. Twin stainless-steel strap bands wrapping tightly around the pole AND outside the vertical leg
+  const bandT = 2.5;
+  const bandH = 12;
+  const halfLeg = armW / 2;
+  const zLegInner = Math.sqrt(Math.max(0, r * r - halfLeg * halfLeg));
+  const aLeft = Math.atan2(zLegInner, -halfLeg); // angle in XY where +Y maps to +Z after rotateX(+PI/2)
+  const aRight = Math.atan2(zLegInner, halfLeg);
+
+  const makeBandShape = () => {
+    const legOut = mm(r + plateT);
+    const legBandOut = mm(r + plateT + bandT);
+    const halfLegBand = mm(halfLeg + bandT);
+    const rOut = mm(r + bandT);
+    const s = new THREE.Shape();
+    // Outer contour: start at front-right corner over vertical leg, go CCW around back of pole to front-left
+    s.moveTo(mm(halfLeg), legBandOut);
+    s.lineTo(halfLegBand, legBandOut);
+    s.lineTo(halfLegBand, mm(zLegInner));
+    s.absarc(0, 0, rOut, aRight, aLeft - Math.PI * 2, true);
+    s.lineTo(-halfLegBand, mm(zLegInner));
+    s.lineTo(-halfLegBand, legBandOut);
+    s.closePath();
+
+    // Inner hole: hugs pole tightly and clears vertical leg (seated flush inside the band!)
+    const h = new THREE.Path();
+    h.moveTo(mm(-halfLeg), legOut);
+    h.lineTo(mm(-halfLeg), mm(zLegInner));
+    h.absarc(0, 0, mm(r), aLeft, aRight + Math.PI * 2, false);
+    h.lineTo(mm(halfLeg), mm(zLegInner));
+    h.lineTo(mm(halfLeg), legOut);
+    h.closePath();
+    s.holes.push(h);
+    return s;
+  };
+  const bandGeo = new THREE.ExtrudeGeometry(makeBandShape(), {
+    depth: mm(bandH),
+    bevelEnabled: false,
+    curveSegments: 24,
+  });
+  bandGeo.rotateX(Math.PI / 2);
+  bandGeo.translate(0, mm(bandH / 2), 0);
+
   for (const frac of [0.28, 0.72]) {
     const bandY = mountSurfaceY + dir * (spigotH + vertLegH * frac);
-    createCylMm(g, r + 2, r + 2, 12, boltMat, {
+    addMesh(g, bandGeo, boltMat, {
       y: mm(bandY),
       name: `${namePrefix}_band`,
-      label: 'Stainless Steel Pole Strap Band',
-    }, 24);
+      label: 'Stainless Steel Pole Strap Band (Over Vertical Leg)',
+    });
   }
 
   parent.add(g);
