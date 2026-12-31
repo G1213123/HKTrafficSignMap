@@ -1214,7 +1214,7 @@ export const DRAW_PIT_MODELS = [
     title: 'ATC Concrete Earth Pit & Cover',
     category: 'Roadside Infrastructure & Pits',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2165b.pdf',
-    description: 'Concrete earthing pit (400×400 outer, 300×200 internal, 300mm chamber + 100mm base + 78mm frame) with Ø16 copper earth electrode (or plate), Ø50 UPVC controller duct, Ø50 drain hole, and H 2166B pressed-angle "E&M" cover.',
+    description: 'Concrete earthing pit (500×400 outer, 300×200 internal, 100mm walls, 300mm chamber + 100mm base + 78mm frame) with Ø16 copper earth electrode (or plate), Ø50 UPVC controller duct, Ø50 drain hole, and H 2166B pressed-angle "E&M" cover.',
     specs: {
       steel: '78×53×3 M.S. Pressed Angle Frame & Tray + B385 Mesh + Ø16 Copper Rod',
       concrete: 'Grade 20/20 Pit Body + Grade 30/20 Cover Fill',
@@ -1235,16 +1235,16 @@ export const DRAW_PIT_MODELS = [
         name: 'earth_pit_wall_recess',
         label: 'Concrete Earth Pit Recessed Collar (flush at y=0)',
       });
-      // Concrete walls: 400×400 outer, 300×200 internal, 300mm tall below 78mm frame
-      createHollowRingMm(group, 400, 400, 300, 200, 300, mats.concreteExposed, {
+      // Concrete walls: 500×400 outer, 300×200 internal (100mm walls), 300mm tall below 78mm frame
+      createHollowRingMm(group, 500, 400, 300, 200, 300, mats.concreteExposed, {
         y: mm(-78 - 150),
         name: 'earth_pit_walls',
-        label: 'Concrete Earth Pit Walls (400×400 outer)',
+        label: 'Concrete Earth Pit Walls (500×400 outer, 300×200 in)',
       });
-      createSlabWithHoleMm(group, 400, 400, 100, 50, mats.concreteExposed, {
+      createSlabWithHoleMm(group, 500, 400, 100, 50, mats.concreteExposed, {
         y: mm(-78 - 300 - 50),
         name: 'earth_pit_base',
-        label: '100mm Earth Pit Base Slab (10mm fall, Ø50 hole)',
+        label: '100mm Earth Pit Base Slab (500×400, 10mm fall, Ø50 hole)',
       });
 
       // Ø50 UPVC duct heading to controller plinth (-Z)
@@ -1295,7 +1295,7 @@ export const DRAW_PIT_MODELS = [
       return {
         group,
         dimensionsMm: { length: 500, width: 650, height: 1500 },
-        summary: `Earth pit 400×400 (in 300×200) · H 2166B cover · ${params.earthType === 'plate' ? 'Copper plate' : 'Ø16 earth rod'}`,
+        summary: `Earth pit 500×400 (in 300×200) · H 2166B cover · ${params.earthType === 'plate' ? 'Copper plate' : 'Ø16 earth rod'}`,
       };
     },
   },
@@ -1306,10 +1306,10 @@ export const DRAW_PIT_MODELS = [
     title: 'ATC Cable Draw-In Pit & Cover',
     category: 'Roadside Infrastructure & Pits',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2168a.pdf',
-    description: 'Concrete cable draw-in pit (600×500 internal, 700×600 outer, 450–1000mm depth) with Ø100 I.D. cable duct entries, Ø50 floor drain hole, 78×53×3 pressed-angle frame (607×507), and concrete-filled "E&M" cover with C 283 mesh and triple oval keyholes.',
+    description: 'Concrete cable draw-in pit (501×401 internal, 701×601 outer, 100mm walls, 450–1000mm depth) with Ø100 I.D. cable duct entries, Ø50 floor drain hole, 78×53×3 pressed-angle frame (607×507), and concrete-filled "E&M" cover with C 283 mesh and triple oval keyholes.',
     specs: {
       steel: '78×53×3 M.S. Pressed Angle Frame (607×507) + C 283 Mesh',
-      concrete: 'Grade 20/20 Pit (50mm wall/base); Grade 30/20 Cover Fill',
+      concrete: 'Grade 20/20 Pit (100mm walls, 50mm base); Grade 30/20 Cover Fill',
       finish: 'HDG Frame/Cover (BS EN ISO 1461) + Engraved "E&M" (100mm H)',
       notes: 'Includes 3 oval keyholes w/ Ø15 drain holes per H 2169B.',
     },
@@ -1324,17 +1324,17 @@ export const DRAW_PIT_MODELS = [
       const floorTopY = -depth;
 
       // Top recessed wall collar (flush at road level y=0) housing 607×507×78mm H 2169B frame
-      createHollowRingMm(group, 700, 600, 609, 509, 78, mats.concreteExposed, {
+      createHollowRingMm(group, 701, 601, 609, 509, 78, mats.concreteExposed, {
         y: mm(-39),
         name: 'drawin_pit_wall_recess',
         label: 'Cable Draw-In Pit Recessed Collar (flush at y=0)',
       });
-      createHollowRingMm(group, 700, 600, 600, 500, depth - 78, mats.concreteExposed, {
+      createHollowRingMm(group, 701, 601, 501, 401, depth - 78, mats.concreteExposed, {
         y: mm((-78 + floorTopY) / 2),
         name: 'drawin_pit_walls',
-        label: 'Cable Draw-In Pit Walls (50mm thk)',
+        label: 'Cable Draw-In Pit Walls (100mm thk, 501×401 internal)',
       });
-      createSlabWithHoleMm(group, 700, 600, 50, 50, mats.concreteExposed, {
+      createSlabWithHoleMm(group, 701, 601, 50, 50, mats.concreteExposed, {
         y: mm(floorTopY - 25),
         name: 'drawin_pit_base',
         label: '50mm Pit Base Slab (Ø50 drain hole)',
@@ -1374,7 +1374,7 @@ export const DRAW_PIT_MODELS = [
       return {
         group,
         dimensionsMm: { length: 1120, width: 1020, height: depth + 50 + lidOffset },
-        summary: `Cable draw-in pit 700×600 (in 600×500) · Depth ${depth}mm · H 2169B cover`,
+        summary: `Cable draw-in pit 701×601 (in 501×401) · Depth ${depth}mm · H 2169B cover`,
       };
     },
   },
