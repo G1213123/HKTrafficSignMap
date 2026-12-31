@@ -1381,6 +1381,7 @@ export const DRAW_PIT_MODELS = [
 
   {
     id: 'h2170a',
+    hidden: true,
     drawingNo: 'H 2170A / H 2171',
     title: 'Concentrator Pit & Earthing Pit Assembly',
     category: 'Roadside Infrastructure & Pits',
@@ -1543,15 +1544,14 @@ export const DRAW_PIT_MODELS = [
     title: 'Mini Drawpit for Detector Loop & Cover',
     category: 'Roadside Infrastructure & Pits',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2182a.pdf',
-    description: 'Compact detector-loop mini drawpit (500×500 outer, 300×300 internal, 100mm walls, 200mm base, Ø50 drain hole) with Ø100 exit duct to main ATC drawpit, Ø50 feeder pipe through kerb stone (Detail X), and H 2183B "ATC" cover & frame.',
+    description: 'Compact detector-loop mini drawpit (500×500 outer, 300×300 internal, 100mm walls, 200mm base, Ø50 drain hole) with Ø100 exit duct to main ATC drawpit, Ø50 detector loop stub, and H 2183B "ATC" cover & frame.',
     specs: {
       steel: '78×53×3 M.S. Pressed Angle Frame (406×406) + B385 Mesh',
       concrete: 'Grade 20/20 Pit Body (100mm walls, 200mm base); Grade 30/20 Cover Fill',
       finish: 'HDG Frame/Cover + 50mm Engraved "ATC" Lettering',
-      notes: 'Includes kerb stone reinstatement block (500mm min setback) with Ø50 UPVC detector loop pipe.',
+      notes: 'H 2182A mini drawpit with Ø50 UPVC detector loop outlet and Ø100 exit duct.',
     },
     params: [
-      { key: 'showKerb', label: 'Show Kerb & Ø50 Loop Duct', type: 'toggle', default: true },
       { key: 'lidOffset', label: 'Lift Cover (Inspect Inside)', type: 'range', min: 0, max: 300, step: 25, default: 0, unit: 'mm' },
     ],
     build(params, mats) {
@@ -1583,31 +1583,13 @@ export const DRAW_PIT_MODELS = [
         label: 'Ø100 UPVC Duct to Main ATC Drawpit',
       });
 
-      // Ø50 UPVC detector-loop feeder pipe extending through kerb stone (+Z side)
-      if (params.showKerb) {
-        createHollowPipeMm(group, 44, 50, 720, mats.pvcDuct, {
-          y: mm(-175),
-          z: mm(510),
-          name: 'loop_feeder_50',
-          label: 'Ø50 UPVC Detector Loop Feeder Pipe',
-        });
-        // Kerb stone section reinstated w/ concrete (Detail 'X')
-        for (const s of [-1, 1]) {
-          createBoxMm(group, 280, 250, 150, mats.concreteExposed, {
-            x: mm(s * 190),
-            y: mm(-125),
-            z: mm(750),
-            name: 'kerb_stone',
-            label: 'Existing Kerb Stone',
-          });
-        }
-        createBoxMm(group, 100, 250, 150, mats.mortarBed, {
-          y: mm(-125),
-          z: mm(750),
-          name: 'kerb_reinstatement',
-          label: "Concrete Kerb Reinstatement (H 2182A Detail 'X')",
-        });
-      }
+      // Short Ø50 UPVC detector-loop feeder stub (+Z side, kerb stone omitted)
+      createHollowPipeMm(group, 44, 50, 280, mats.pvcDuct, {
+        y: mm(-175),
+        z: mm(290),
+        name: 'loop_feeder_50',
+        label: 'Ø50 UPVC Detector Loop Feeder Pipe',
+      });
 
       // H 2183B Cover & Frame (300×300 clear opening, 406×406 outer frame, 395×395 cover)
       buildPressedAngleCoverAssembly(group, mats, {
@@ -1622,8 +1604,8 @@ export const DRAW_PIT_MODELS = [
 
       return {
         group,
-        dimensionsMm: { length: 660, width: params.showKerb ? 1325 : 850, height: 578 + lidOffset },
-        summary: `Mini drawpit 500×500 (in 300×300) · H 2183B "ATC" cover${params.showKerb ? ' + kerb duct' : ''}`,
+        dimensionsMm: { length: 500, width: 930, height: 578 + lidOffset },
+        summary: 'Mini drawpit 500×500 (in 300×300) · H 2183B "ATC" cover',
       };
     },
   },
@@ -1644,9 +1626,18 @@ export const DRAW_PIT_MODELS = [
     params: [
       { key: 'opening', label: 'Clear Opening Size', type: 'select', options: [{ value: 400, label: '400 × 400 mm' }, { value: 450, label: '450 × 450 mm' }, { value: 500, label: '500 × 500 mm' }, { value: 600, label: '600 × 600 mm' }], default: 600 },
       { key: 'loadClass', label: 'BS EN 124 Load Class', type: 'select', options: [{ value: 'B125', label: 'Class B125 (5mm, H=75mm)' }, { value: 'A15', label: 'Class A15 (4mm, H=50mm)' }], default: 'B125' },
-      { key: 'infill', label: 'Recess Infill Type', type: 'select', options: [{ value: 'paving', label: 'Block Paving Units (Footway)' }, { value: 'bituminous', label: 'Bituminous Wearing Course (Cycle Track)' }], default: 'paving' },
+      { key: 'infill', label: 'Recess Infill Type', type: 'select', options: [{ value: 'paving', label: 'Block Paving Units (200×100×60)' }, { value: 'bituminous', label: 'Bituminous Wearing Course (Cycle Track)' }], default: 'paving' },
       { key: 'mark', label: 'Identification Mark', type: 'select', options: [{ value: 'ATC', label: 'ATC' }, { value: 'E&M', label: 'E&M' }], default: 'ATC' },
-      { key: 'lidOffset', label: 'Explode Cover Height', type: 'range', min: 0, max: 350, step: 25, default: 100, unit: 'mm' },
+      {
+        key: 'coverPosition',
+        label: 'Cover Position',
+        type: 'select',
+        options: [
+          { value: 'inside', label: 'Inside Frame (Seated)' },
+          { value: 'above', label: 'Above Frame (Lifted)' },
+        ],
+        default: 'inside',
+      },
     ],
     build(params, mats) {
       const group = new THREE.Group();
@@ -1657,41 +1648,136 @@ export const DRAW_PIT_MODELS = [
       const baseH = isB125 ? 75 : 50;
       const frameOuter = open + 2 * 90;
       const covW = open + 2 * 10 - 6; // 3mm grease gap around perimeter per Detail 'Y'
-      const lidOffset = Number(params.lidOffset || 0);
-      const topY = mm(trayH + t);
+      const innerW = covW - 2 * t;
+      const hIn = innerW / 2 - 1; // 1 mm clearance inside tray walls
+      const leg = 145; // H 2186C Detail 'X': 100 mm perp altitude -> ~145 mm legs along tray walls
+      const isAbove = params.coverPosition === 'above';
+      const lidOffset = isAbove ? trayH + baseH + 80 : 0;
+      const totalH = trayH + t;
 
-      // Frame horizontal 90mm flange
+      // Clip a 2D convex polygon (array of [x, z] in mm) against half-plane nx*x + nz*z <= c
+      const clipPolyHalfPlane = (poly, nx, nz, c) => {
+        if (poly.length < 3) return [];
+        const out = [];
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          const da = nx * a[0] + nz * a[1] - c;
+          const db = nx * b[0] + nz * b[1] - c;
+          const aIn = da <= 1e-6;
+          const bIn = db <= 1e-6;
+          if (aIn && bIn) {
+            out.push(b);
+          } else if (aIn && !bIn) {
+            const u = da / (da - db);
+            out.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
+          } else if (!aIn && bIn) {
+            const u = da / (da - db);
+            out.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
+            out.push(b);
+          }
+        }
+        return out;
+      };
+
+      // Clip polygon cleanly inside the tray interior minus the two opposite corner keyhole chambers
+      const clipToTrayInterior = (rectPoly) => {
+        let p = rectPoly;
+        const limitCorner = innerW - leg;
+        p = clipPolyHalfPlane(p, 1, 0, hIn);
+        p = clipPolyHalfPlane(p, -1, 0, hIn);
+        p = clipPolyHalfPlane(p, 0, 1, hIn);
+        p = clipPolyHalfPlane(p, 0, -1, hIn);
+        // Exclude top-right (+X, -Z) and bottom-left (-X, +Z) corner triangles
+        p = clipPolyHalfPlane(p, 1, -1, limitCorner);
+        p = clipPolyHalfPlane(p, -1, 1, limitCorner);
+        return p;
+      };
+
+      const extrudeXZPolyMm = (ptsXZ, heightMm, yBotMm, mat, opts = {}, bevelMm = 0) => {
+        if (ptsXZ.length < 3) return null;
+        const shape = new THREE.Shape();
+        // Shape (x, y) rotated -PI/2 about X maps to (x, 0, -y), so pass y = -z
+        shape.moveTo(mm(ptsXZ[0][0]), mm(-ptsXZ[0][1]));
+        for (let i = 1; i < ptsXZ.length; i++) {
+          shape.lineTo(mm(ptsXZ[i][0]), mm(-ptsXZ[i][1]));
+        }
+        shape.closePath();
+        const depth = Math.max(0.5, heightMm - bevelMm * 2);
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: mm(depth),
+          bevelEnabled: bevelMm > 0,
+          bevelThickness: bevelMm > 0 ? mm(bevelMm) : 0,
+          bevelSize: bevelMm > 0 ? mm(bevelMm * 0.75) : 0,
+          bevelSegments: bevelMm > 0 ? 1 : 0,
+        });
+        geo.rotateX(-Math.PI / 2);
+        return addMesh(lid, geo, mat, {
+          ...opts,
+          y: mm(yBotMm + bevelMm),
+        });
+      };
+
+      // Engraved identification text texture on transparent background (recessed directly into steel plate)
+      const createEngravedSteelTextMat = (text) => {
+        if (typeof document === 'undefined') return mats.darkSteel;
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 92px Arial, Helvetica, sans-serif';
+        // Subtle light lower bevel highlight + crisp dark incised stroke/fill
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.fillText(text, canvas.width / 2 + 2, canvas.height / 2 + 3);
+        ctx.fillStyle = 'rgba(22, 27, 34, 0.88)';
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        return new THREE.MeshStandardMaterial({
+          map: tex,
+          transparent: true,
+          roughness: 0.75,
+          metalness: 0.2,
+          depthWrite: false,
+        });
+      };
+
+      // Frame horizontal 90mm flange (y = 0..t)
       createHollowRingMm(group, frameOuter, frameOuter, open, open, t, mats.galvanizedSteel, {
         y: mm(t / 2),
         name: 'recess_frame_flange',
         label: `90mm Steel Frame Base Flange (${frameOuter}×${frameOuter})`,
       });
-      // Frame upright collar wall (100mm tall)
+      // Frame upright collar wall (trayH tall, y = t..t+trayH)
       createHollowRingMm(group, open + 2 * (10 + t), open + 2 * (10 + t), open + 2 * 10, open + 2 * 10, trayH, mats.galvanizedSteel, {
         y: mm(t + trayH / 2),
         name: 'recess_frame_wall',
         label: `Fabricated Steel Frame Collar (${trayH}mm H, ${params.loadClass})`,
       });
 
-      // Cover tray group (explodable)
+      // Cover tray group (seated inside frame at y=t, or lifted cleanly above frame rim)
       const lid = new THREE.Group();
       lid.position.y = mm(t + lidOffset);
 
-      // Bottom plate
+      // Bottom plate (y = 0..t in lid coords)
       createBoxMm(lid, covW, t, covW, mats.galvanizedSteel, {
         y: mm(t / 2),
         name: 'recess_cover_bottom',
         label: `${t}mm Steel Tray Bottom Plate`,
       });
-      // Side walls (trayH tall)
-      createHollowRingMm(lid, covW, covW, covW - 2 * t, covW - 2 * t, trayH, mats.galvanizedSteel, {
+      // Side walls (trayH tall, y = 0..trayH in lid coords -> exact flush with frame top at y = t+trayH)
+      createHollowRingMm(lid, covW, covW, innerW, innerW, trayH, mats.galvanizedSteel, {
         y: mm(trayH / 2),
         name: 'recess_cover_wall',
         label: `Fabricated Steel Recessed Tray Wall (${covW}×${covW}×${trayH})`,
       });
 
       // Underside diagonal X-stiffeners (View from bottom of cover, H 2184B)
-      const stiffLen = Math.hypot(open - 40, open - 40);
+      const stiffLen = Math.hypot(open - 30, open - 30);
       for (const ang of [Math.PI / 4, -Math.PI / 4]) {
         createBoxMm(lid, stiffLen, baseH * 0.55, t, mats.galvanizedSteel, {
           y: -mm(baseH * 0.275),
@@ -1701,65 +1787,158 @@ export const DRAW_PIT_MODELS = [
         });
       }
 
-      // Recessed infill (paving blocks + mortar OR bituminous cycle track wearing course)
-      const infillMat = params.infill === 'bituminous' ? mats.asphalt : mats.blockPaving;
-      const infillLbl = params.infill === 'bituminous' ? 'Bituminous Wearing Course (10mm agg.)' : 'Block Paving Units + Cement Mortar';
-      createBoxMm(lid, covW - 2 * t - 4, trayH - 12, covW - 2 * t - 4, infillMat, {
-        y: mm((trayH - 12) / 2 + t),
-        name: 'recess_infill',
-        label: infillLbl,
-      });
+      // Tray interior polygon (square minus both corner keyhole chambers)
+      const fullTrayPoly = clipToTrayInterior([
+        [-hIn, -hIn],
+        [hIn, -hIn],
+        [hIn, hIn],
+        [-hIn, hIn],
+      ]);
 
-      // Corner triangular identification / keyhole pockets (H 2186C Detail 'X')
-      for (const s of [-1, 1]) {
-        const tri = new THREE.Shape();
-        const k = mm(100);
-        tri.moveTo(0, 0);
-        tri.lineTo(k, 0);
-        tri.lineTo(0, k);
-        tri.closePath();
-        const tg = new THREE.ExtrudeGeometry(tri, { depth: mm(trayH - 2), bevelEnabled: false });
-        tg.rotateX(-Math.PI / 2);
-        const cornerX = mm(s * (covW / 2 - t));
-        const cornerZ = mm(-s * (covW / 2 - t));
-        addMesh(lid, tg, mats.galvanizedSteel, {
-          x: cornerX,
-          y: mm(t),
-          z: cornerZ,
-          ry: s === 1 ? Math.PI : 0,
-          name: 'corner_keyhole_pocket',
-          label: `Corner Keyhole Chamber & "${params.mark}" Mark (H 2186C)`,
+      if (params.infill === 'bituminous') {
+        extrudeXZPolyMm(fullTrayPoly, trayH - t - 2, t, mats.asphalt, {
+          name: 'recess_infill',
+          label: 'Bituminous Wearing Course (10mm agg.)',
         });
+      } else {
+        // Cement mortar bed beneath 60 mm paving blocks (H 2185B Note 7/8)
+        const paverH = 60;
+        const mortarH = Math.max(10, trayH - t - paverH);
+        const paverTopY = t + mortarH + paverH; // exact flush with trayH (100 mm)
+
+        extrudeXZPolyMm(fullTrayPoly, mortarH, t, mats.mortarBed, {
+          name: 'recess_mortar_bed',
+          label: `Cement Mortar Bedding (${mortarH}mm, H 2185B)`,
+        });
+
+        // Real 3D HK standard 200 × 100 × 60 mm paving blocks in stretcher bond with 2 mm joints
+        const blkL = 200;
+        const blkW = 100;
+        const joint = 2;
+        const shadePalette = [0xb9bec2, 0xb2b7bc, 0xc0c5c9, 0xaeb3b8, 0xb6bbc0];
+        const shadeMats = shadePalette.map(
+          (hex) =>
+            new THREE.MeshStandardMaterial({
+              color: hex,
+              roughness: 0.88,
+              metalness: 0.02,
+              userData: { materialLabel: 'Precast Concrete Paving Block (200×100×60, H 5114C)' },
+            })
+        );
+
+        const rowCount = Math.ceil(innerW / blkW) + 1;
+        const colCount = Math.ceil(innerW / blkL) + 2;
+        let blockIdx = 0;
+        for (let r = -Math.ceil(rowCount / 2); r <= Math.ceil(rowCount / 2); r++) {
+          const z0 = r * blkW - blkW / 2 + joint / 2;
+          const z1 = (r + 1) * blkW - blkW / 2 - joint / 2;
+          const rowShift = Math.abs(r) % 2 === 1 ? blkL / 2 : 0;
+          for (let c = -Math.ceil(colCount / 2); c <= Math.ceil(colCount / 2); c++) {
+            const x0 = c * blkL + rowShift - blkL / 2 + joint / 2;
+            const x1 = (c + 1) * blkL + rowShift - blkL / 2 - joint / 2;
+            if (x1 <= -hIn || x0 >= hIn || z1 <= -hIn || z0 >= hIn) continue;
+            const clipped = clipToTrayInterior([
+              [x0, z0],
+              [x1, z0],
+              [x1, z1],
+              [x0, z1],
+            ]);
+            if (clipped.length < 3) continue;
+            let area = 0;
+            for (let i = 0; i < clipped.length; i++) {
+              const a = clipped[i];
+              const b = clipped[(i + 1) % clipped.length];
+              area += a[0] * b[1] - b[0] * a[1];
+            }
+            if (Math.abs(area) * 0.5 < 120) continue; // skip tiny slivers < 1.2 cm²
+
+            extrudeXZPolyMm(
+              clipped,
+              paverH,
+              paverTopY - paverH,
+              shadeMats[blockIdx % shadeMats.length],
+              {
+                name: 'recess_paving_block',
+                label: 'Concrete Paving Block (200×100×60 mm)',
+                dimsMm: '200 × 100 × 60 mm (cut at edge/chamber)',
+              },
+              1.5
+            );
+            blockIdx += 1;
+          }
+        }
+      }
+
+      // Corner triangular keyhole chambers per H 2186C Detail 'X' (leg = 145 mm, perp altitude = 102.5 mm)
+      const engravedMat = createEngravedSteelTextMat(params.mark || 'ATC');
+      const chamberH = 30;
+      const sqrt2 = Math.SQRT2;
+      const innerHalf = innerW / 2;
+
+      for (const s of [-1, 1]) {
+        // s = +1: top-right corner (+innerHalf, -innerHalf); s = -1: bottom-left (-innerHalf, +innerHalf)
+        const triPtsXZ =
+          s === 1
+            ? [
+                [innerHalf, -innerHalf],
+                [innerHalf, -innerHalf + leg],
+                [innerHalf - leg, -innerHalf],
+              ]
+            : [
+                [-innerHalf, innerHalf],
+                [-innerHalf, innerHalf - leg],
+                [-innerHalf + leg, innerHalf],
+              ];
+
+        // 30 mm deep steel keyhole chamber box flush at tray rim (y = trayH - chamberH .. trayH)
+        extrudeXZPolyMm(triPtsXZ, chamberH, trayH - chamberH, mats.galvanizedSteel, {
+          name: 'corner_keyhole_pocket',
+          label: `Corner Keyhole Chamber (145×145 mm, "${params.mark}", H 2186C)`,
+          dimsMm: `145 × 145 × ${chamberH} mm (perp depth 102.5 mm)`,
+        });
+
+        // Hypotenuse midpoint and unit outward normal toward the right-angle corner apex
+        const hypMidX = s * (innerHalf - leg / 2);
+        const hypMidZ = -s * (innerHalf - leg / 2);
+        const nOutX = s / sqrt2;
+        const nOutZ = -s / sqrt2;
+
+        // UFO Keyhole (Ø25 bore + 50×12 slide slot) oriented parallel to hypotenuse, 64 mm inward from hypotenuse
+        const keyD = 64;
         createKeyholeAssemblyMm(lid, mats.galvanizedSteel, mats, {
-          xMm: s * (covW / 2 - 42),
-          yTopMm: trayH - 1,
-          zMm: -s * (covW / 2 - 42),
-          outerW: 66,
+          xMm: hypMidX + nOutX * keyD,
+          yTopMm: trayH + 0.2,
+          zMm: hypMidZ + nOutZ * keyD,
+          outerW: 58,
           outerRound: true,
           boreDia: 25,
           slotLen: 50,
           slotW: 12,
-          bezelH: 4,
-          rotRad: Math.PI / 4,
+          bezelH: 2,
+          rotRad: -Math.PI / 4,
           name: 'recess_keyhole_ufo',
           label: 'H 2186C UFO Keyhole (Ø25 + 12×50mm slide slot)',
         });
-      }
 
-      createLabelPlateMm(lid, params.mark || 'ATC', 110, 42, trayH + t - 4, {
-        x: covW / 2 - 80,
-        z: -covW / 2 + 80,
-        bgHex: '#9da5ad',
-        fgHex: '#1f2328',
-        borderHex: '#6c737a',
-        matFallback: mats.galvanizedSteel,
-      });
+        // Identification mark engraved directly onto the corner steel plate, parallel to hypotenuse (18 mm from hyp)
+        const textD = 18;
+        const labelGeo = new THREE.PlaneGeometry(mm(98), mm(22));
+        labelGeo.rotateX(-Math.PI / 2);
+        addMesh(lid, labelGeo, engravedMat, {
+          x: mm(hypMidX + nOutX * textD),
+          y: mm(trayH + 0.65),
+          z: mm(hypMidZ + nOutZ * textD),
+          ry: -Math.PI / 4,
+          name: 'corner_engraved_mark',
+          label: `Engraved "${params.mark}" Identification Mark (H 2186C)`,
+        });
+      }
 
       group.add(lid);
       return {
         group,
-        dimensionsMm: { length: frameOuter, width: frameOuter, height: topY * 1000 + lidOffset },
-        summary: `${open}×${open} opening · Class ${params.loadClass} · ${params.infill === 'bituminous' ? 'Cycle track asphalt' : 'Block paving'} infill`,
+        dimensionsMm: { length: frameOuter, width: frameOuter, height: totalH + lidOffset },
+        summary: `${open}×${open} · Class ${params.loadClass} · ${isAbove ? 'Cover above frame' : 'Cover inside frame'} · ${params.infill === 'bituminous' ? 'Bituminous' : '200×100×60 pavers'}`,
       };
     },
   },
