@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import html2canvas from 'html2canvas';
 import proj4 from 'proj4';
 import './map.css';
@@ -327,9 +327,36 @@ const exportMapPoster = async (map, options = {}) => {
     }
 };
 
-export default function ShareTool({ map, t }) {
-    if (!map) return null;
+export default function ShareTool({
+    map,
+    t,
+    activeLayerCount = 0,
+    onExportDxf,
+    isExportingDxf = false,
+    exportDxfStatus = null,
+    exportViewportOnly = true,
+    onToggleExportViewportOnly,
+}) {
+    const [showDxfPopover, setShowDxfPopover] = useState(false);
+    const dxfContainerRef = useRef(null);
 
+    useEffect(() => {
+        if (!showDxfPopover) return;
+        const onMouseDown = (e) => {
+            if (dxfContainerRef.current && !dxfContainerRef.current.contains(e.target)) {
+                setShowDxfPopover(false);
+            }
+        };
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setShowDxfPopover(false);
+        };
+        document.addEventListener('mousedown', onMouseDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onMouseDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [showDxfPopover]);
     useEffect(() => {
         if (typeof window === 'undefined' || !map) return undefined;
         const posterExporter = (options) => exportMapPoster(map, options);
@@ -338,6 +365,8 @@ export default function ShareTool({ map, t }) {
             if (window.exportMapPoster === posterExporter) delete window.exportMapPoster;
         };
     }, [map]);
+
+    if (!map) return null;
 
     const exportCurrentMapToImage = async () => {
         const exportTarget = map.getContainer()?.closest('.map-main') || document.querySelector('.map-main');
@@ -490,11 +519,63 @@ export default function ShareTool({ map, t }) {
                         width: '32px', height: '32px', padding: 0, background: 'white',
                         color: 'black', border: '1px solid #ccc',
                         borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.2)', fontSize: '10px', fontWeight: 700
                     }}
                 >
                     SVG
                 </button>
+
+                <div ref={dxfContainerRef} className="map-dxf-wrapper">
+                    <button
+                        type="button"
+                        className={`map-export-btn map-dxf-btn${showDxfPopover ? ' map-dxf-btn--active' : ''}`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setShowDxfPopover((prev) => !prev);
+                        }}
+                        title={t('Export active layers as DXF (EPSG:2326 meters)')}
+                        aria-label={t('Export active layers as DXF')}
+                        aria-expanded={showDxfPopover}
+                    >
+                        DXF
+                    </button>
+
+                    {showDxfPopover && (
+                        <div
+                            className="map-dxf-popover"
+                            role="dialog"
+                            aria-label={t('Export DXF options')}
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="map-dxf-popover-header">
+                                <span>{t('DXF Export')}</span>
+                                <span className="map-dxf-popover-meta">{t('EPSG:2326 (m)')}</span>
+                            </div>
+                            <label className="map-dxf-popover-toggle">
+                                <input
+                                    type="checkbox"
+                                    checked={!!exportViewportOnly}
+                                    onChange={(e) => onToggleExportViewportOnly && onToggleExportViewportOnly(e.target.checked)}
+                                />
+                                <span>{t('Current view only')}</span>
+                            </label>
+                            <button
+                                type="button"
+                                className="sidebar-export-btn"
+                                onClick={() => onExportDxf && onExportDxf()}
+                                disabled={isExportingDxf || activeLayerCount === 0}
+                                title={activeLayerCount === 0 ? t('Enable at least one layer to export') : t('Export active layers as DXF (EPSG:2326 meters)')}
+                            >
+                                {isExportingDxf ? t('Exporting DXF...') : t('Export Active Layers (DXF)')}
+                            </button>
+                            <div className={`sidebar-export-status${exportDxfStatus?.type ? ` sidebar-export-status--${exportDxfStatus.type}` : ''}`}>
+                                {exportDxfStatus?.message
+                                    ? exportDxfStatus.message
+                                    : `${activeLayerCount} ${t('active')}`}
+                            </div>
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     );

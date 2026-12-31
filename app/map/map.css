@@ -426,6 +426,91 @@ body {
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.18);
 }
 
+.map-dxf-wrapper {
+    position: relative;
+}
+
+.map-dxf-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    background: #fff;
+    color: #111827;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.map-dxf-btn--active {
+    background: #1f6feb;
+    border-color: #1f6feb;
+    color: #fff;
+}
+
+.map-dxf-popover {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 10px);
+    width: 220px;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.98);
+    color: #1f2937;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+    z-index: 20;
+    font-size: 0.85rem;
+}
+
+.map-dxf-popover-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-weight: 700;
+    font-size: 0.85rem;
+}
+
+.map-dxf-popover-meta {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: #57606a;
+}
+
+.map-dxf-popover-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    font-size: 0.82rem;
+    color: #333;
+    cursor: pointer;
+}
+
+.map-dxf-popover-toggle input {
+    margin: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+    .map-dxf-popover {
+        background: rgba(30, 30, 30, 0.98);
+        color: #e5e7eb;
+        border-color: #3f3f46;
+    }
+
+    .map-dxf-popover-meta,
+    .map-dxf-popover-toggle {
+        color: #cbd5e1;
+    }
+}
+
 @media (max-width: 768px) {
     .map-right-toolbar {
         top: 180px;

@@ -1063,11 +1063,6 @@ export default function Map() {
                     availableBuilds={availableBuilds}
                     selectedBuildDate={selectedBuildDate}
                     onSelectBuild={handleSelectBuild}
-                    onExportDxf={handleExportDxf}
-                    isExportingDxf={isExportingDxf}
-                    exportDxfStatus={exportDxfStatus}
-                    exportViewportOnly={exportViewportOnly}
-                    onToggleExportViewportOnly={setExportViewportOnly}
                 />
 
                 <main className="map-main">
@@ -1164,6 +1159,12 @@ export default function Map() {
                         <ShareTool
                             map={mapInstanceRef.current}
                             t={t}
+                            activeLayerCount={activeLayers.size}
+                            onExportDxf={handleExportDxf}
+                            isExportingDxf={isExportingDxf}
+                            exportDxfStatus={exportDxfStatus}
+                            exportViewportOnly={exportViewportOnly}
+                            onToggleExportViewportOnly={setExportViewportOnly}
                         />
                         <MeasureTool
                             map={mapInstanceRef.current}

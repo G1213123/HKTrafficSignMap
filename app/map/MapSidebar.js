@@ -22,12 +22,7 @@ const MapSidebar = ({
     panError,
     availableBuilds,
     selectedBuildDate,
-    onSelectBuild,
-    onExportDxf,
-    isExportingDxf = false,
-    exportDxfStatus = null,
-    exportViewportOnly = true,
-    onToggleExportViewportOnly
+    onSelectBuild
 }) => {
     const { t } = useI18n();
     // Open by default on larger screens, closed on mobile
@@ -388,32 +383,6 @@ const MapSidebar = ({
                                 <input type="checkbox" checked={!!showRawPoints} onChange={(e) => onToggleShowRawPoints && onToggleShowRawPoints(e.target.checked)} />
                                 <span style={{fontWeight: 500, color: '#333'}}>{t('Show raw points')}</span>
                             </label>
-                        </div>
-                    </section>
-
-                    <section className="sidebar-section sidebar-export">
-                        <strong style={{ display: 'block', marginBottom: '10px' }}>{t('Export')}</strong>
-                        <label className="layer-item" style={{ display: 'flex', alignItems: 'center', marginBottom: '10px' }}>
-                            <input
-                                type="checkbox"
-                                checked={!!exportViewportOnly}
-                                onChange={(e) => onToggleExportViewportOnly && onToggleExportViewportOnly(e.target.checked)}
-                            />
-                            <span style={{ fontWeight: 500, color: '#333' }}>{t('Current view only')}</span>
-                        </label>
-                        <button
-                            type="button"
-                            className="sidebar-export-btn"
-                            onClick={() => onExportDxf && onExportDxf()}
-                            disabled={isExportingDxf || activeLayers.size === 0}
-                            title={activeLayers.size === 0 ? t('Enable at least one layer to export') : t('Export active layers as DXF (EPSG:2326 meters)')}
-                        >
-                            {isExportingDxf ? t('Exporting DXF...') : t('Export Active Layers (DXF)')}
-                        </button>
-                        <div className={`sidebar-export-status${exportDxfStatus?.type ? ` sidebar-export-status--${exportDxfStatus.type}` : ''}`}>
-                            {exportDxfStatus?.message
-                                ? exportDxfStatus.message
-                                : `${t('EPSG:2326 (meters)')} · ${activeLayers.size} ${t('active')}`}
                         </div>
                     </section>
                 </div>
