@@ -804,19 +804,50 @@ export const BOLLARD_MODELS = [
         }
       }
 
-      // 4 × M10 S.S. Rag Bolts & Nuts (230 × 280 mm spacing per Section A-A)
+      // 4 × M10 S.S. Rag Bolts & Nuts (230 × 280 mm spacing per H 2312/13 Section A-A)
+      // Embedded 165 mm into concrete plinth (top of plinth +75 mm down to −90 mm below final island level)
       for (const sx of [-115, 115]) {
         for (const sz of [-140, 140]) {
-          createCylMm(group, 9, 9, 10, mats.stainlessSteel, {
+          // Embedded rag bolt shank (through base flange & into concrete plinth down to y = −90 mm)
+          createCylMm(group, 5, 5, 205, mats.stainlessSteel, {
             x: mm(sx),
-            y: mm(120),
+            y: mm(12.5), // spans −90..+115 mm
             z: mm(sz),
-            label: 'M10 S.S. Hex Nut & Washer (BS 6105 Gr A4)',
+            isFooting: true,
+            name: 'rag_bolt_shank',
+            label: 'M10 S.S. Rag Bolt Embedded Shank (H 2312/13)',
+            dimsMm: 'Ø10 × 205 mm (−90 mm below island level)',
+            materialName: 'BS 6105 Grade A4 Stainless Steel',
+          }, 10);
+          // Flared rag-bolt anchor tail at bottom of embedment (−90..−62 mm)
+          createCylMm(group, 5, 10, 28, mats.stainlessSteel, {
+            x: mm(sx),
+            y: mm(-76),
+            z: mm(sz),
+            isFooting: true,
+            name: 'rag_bolt_tail',
+            label: 'M10 Rag Bolt Splayed Anchor Tail',
+            dimsMm: 'Ø10→20 × 28 mm (embedded @ −90 mm)',
+            materialName: 'BS 6105 Grade A4 Stainless Steel',
+          }, 8);
+          // Visible washer, hex nut & threaded stud seated flush on fixed base top (y = 115 mm)
+          createCylMm(group, 12, 12, 3, mats.stainlessSteel, {
+            x: mm(sx),
+            y: mm(116.5),
+            z: mm(sz),
+            label: 'M10 S.S. Flat Washer (BS 6105 Gr A4)',
+            dimsMm: 'Ø24 × 3 mm',
+          }, 16);
+          createCylMm(group, 9.5, 9.5, 9, mats.stainlessSteel, {
+            x: mm(sx),
+            y: mm(122.5),
+            z: mm(sz),
+            label: 'M10 S.S. Hex Nut (BS 6105 Gr A4)',
             dimsMm: 'M10 A4 Class 80',
           }, 6);
           createCylMm(group, 5, 5, 22, mats.stainlessSteel, {
             x: mm(sx),
-            y: mm(126),
+            y: mm(126), // spans 115..137 mm
             z: mm(sz),
             label: 'M10 S.S. Rag Bolt Stud',
             dimsMm: 'M10 · BS 6105 Grade A4',
@@ -824,7 +855,7 @@ export const BOLLARD_MODELS = [
         }
       }
 
-      // 2. High-impact black plastic fixed base (40 mm thick per H 2312/13: y = 75..115 mm)
+      // 2. High-impact black plastic fixed base (exact 40 mm thick per H 2312/13: y = 75..115 mm)
       const baseShape = new THREE.Shape();
       const bw = 300;
       const bd = 340;
@@ -840,15 +871,16 @@ export const BOLLARD_MODELS = [
       baseShape.absarc(-bw / 2 + br, -bd / 2 + br, br, Math.PI, Math.PI * 1.5, false);
       baseShape.closePath();
       const baseGeo = new THREE.ExtrudeGeometry(baseShape, {
-        depth: 36,
+        depth: 32, // + 2×4 mm bevel = exact 40 mm thickness
         bevelEnabled: true,
         bevelThickness: 4,
         bevelSize: 4,
         bevelSegments: 2,
         curveSegments: 14,
       });
+      baseGeo.translate(0, 0, 4); // exact z = 0..40 mm before rotation
       baseGeo.scale(mm(1), mm(1), mm(1));
-      baseGeo.rotateX(-Math.PI / 2);
+      baseGeo.rotateX(-Math.PI / 2); // exact y = 0..40 mm -> world y = 75..115 mm flush on plinth!
       addMesh(group, baseGeo, baseMat, {
         y: mm(75),
         name: 'fixed_base',
@@ -993,7 +1025,7 @@ export const BOLLARD_MODELS = [
           [465, 163, 225, 100], // exact 450 W × 200 D vertical section starts!
           [700, 163, 225, 100], // 100% straight vertical flanks
           [940, 163, 225, 100], // 100% straight vertical flanks
-          [968, 160, 222,  98], // crisp shoulder bevel
+          [958, 163, 225, 100], // vertical wall top (above 955 mm panel top) feeding into smooth curved arc crown
         ];
         // Build ring vertices in CCW order looking from +Y (6 corners of convex hexagon)
         const hexVertsAt = ([y, fx, vx, hz]) => [
@@ -1004,10 +1036,11 @@ export const BOLLARD_MODELS = [
           [-fx, y, -hz], // 4 rear-left
           [-vx, y,   0], // 5 outer-left
         ];
-        // Arched roof crown (apex y=1000 mm = exact 925 mm above plinth; outer corners slope to 968 mm)
-        const topCrownAt = (x) => {
-          const t = Math.min(1, Math.abs(x) / 225);
-          return 1000 - 32 * t * t;
+        // Smooth C∞ elliptic paraboloid crown height (apex 1000 mm; outer V-tips 968 mm -> same 32 mm arc rise)
+        const topCrownAt = (x, z) => {
+          const tx = Math.min(1, Math.abs(x) / 225);
+          const tz = Math.min(1, Math.abs(z) / 100);
+          return 1000 - 32 * tx * tx - 8 * tz * tz;
         };
 
         const bodyPos = [];
@@ -1034,15 +1067,6 @@ export const BOLLARD_MODELS = [
           const j = (i + 1) % 6;
           pushTri(botC, botV[j], botV[i]);
         }
-        // Gently arched crowned top roof from top ring edges up to ridge line (x=0 -> 1000)
-        const topV = hexVertsAt(rings[rings.length - 1]);
-        const topCenter = [0, 1000, 0];
-        const topCrowned = topV.map(([x, , z]) => [x, topCrownAt(x), z]);
-        for (let i = 0; i < 6; i++) {
-          const j = (i + 1) % 6;
-          pushQuad(topV[i], topV[j], topCrowned[j], topCrowned[i]);
-          pushTri(topCenter, topCrowned[i], topCrowned[j]);
-        }
 
         const loftGeo = new THREE.BufferGeometry();
         loftGeo.setAttribute('position', new THREE.Float32BufferAttribute(bodyPos, 3));
@@ -1051,6 +1075,111 @@ export const BOLLARD_MODELS = [
           name: 'onrtb_hex_body',
           label: 'O-NRTB Convex Hexagonal Body (H 2313 / Ref. Evo-MAX)',
           dimsMm: '450 W × 200 D × 925 mm H (above plinth)',
+          materialName: 'Flexible Rotationally Moulded Polymer (H 2314)',
+        });
+
+        // Smooth indexed arc crown & rounded shoulder lip (replaces flat 6-triangle cap)
+        const crownVerts = [];
+        const crownNorms = [];
+        const crownIdx = [];
+        const perimHex = hexVertsAt(rings[rings.length - 1]); // y = 958 mm
+        const edgeSegs = 10; // 60 smooth perimeter points around convex hexagon
+        const perim = [];
+        for (let i = 0; i < 6; i++) {
+          const a = perimHex[i];
+          const b = perimHex[(i + 1) % 6];
+          for (let k = 0; k < edgeSegs; k++) {
+            const t = k / edgeSegs;
+            perim.push([a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t]);
+          }
+        }
+        const nP = perim.length;
+        const addCrownV = (x, y, z, nx, ny, nz) => {
+          const len = Math.hypot(nx, ny, nz) || 1;
+          crownVerts.push(mm(x), mm(y), mm(z));
+          crownNorms.push(nx / len, ny / len, nz / len);
+          return crownVerts.length / 3 - 1;
+        };
+        // Smooth radial paraboloid dome from apex (s = 0) out to shoulder edge (s = sEdge = 0.965)
+        const radialRings = 14;
+        const sEdge = 0.965;
+        const centerIdx = addCrownV(0, 1000, 0, 0, 1, 0);
+        const domeRingIdx = [];
+        for (let ri = 1; ri <= radialRings; ri++) {
+          const s = (ri / radialRings) * sEdge;
+          const row = [];
+          for (let pi = 0; pi < nP; pi++) {
+            const [px, pz] = perim[pi];
+            const x = px * s;
+            const z = pz * s;
+            const y = topCrownAt(x, z);
+            // Exact analytic paraboloid normal: (-dy/dx, 1, -dy/dz)
+            const nx = (64 * x) / (225 * 225);
+            const nz = (16 * z) / (100 * 100);
+            row.push(addCrownV(x, y, z, nx, 1, nz));
+          }
+          domeRingIdx.push(row);
+        }
+        // Center fan (outward +Y winding: [center, i, j])
+        for (let pi = 0; pi < nP; pi++) {
+          const pj = (pi + 1) % nP;
+          crownIdx.push(centerIdx, domeRingIdx[0][pi], domeRingIdx[0][pj]);
+        }
+        // Concentric smooth dome quads (outward +Y winding)
+        for (let ri = 0; ri < radialRings - 1; ri++) {
+          const r0 = domeRingIdx[ri];
+          const r1 = domeRingIdx[ri + 1];
+          for (let pi = 0; pi < nP; pi++) {
+            const pj = (pi + 1) % nP;
+            crownIdx.push(r0[pi], r1[pj], r0[pj]);
+            crownIdx.push(r0[pi], r1[pi], r1[pj]);
+          }
+        }
+        // Smooth rounded shoulder skirt curving down from sEdge (topCrownAt) to outer vertical wall (s=1, y=958)
+        const lipSteps = 5;
+        const lipRingIdx = [];
+        for (let li = 1; li <= lipSteps; li++) {
+          const ang = (li / lipSteps) * (Math.PI / 2); // 0 = dome rim, π/2 = vertical wall top
+          const row = [];
+          for (let pi = 0; pi < nP; pi++) {
+            const [px, pz] = perim[pi];
+            const xTop = px * sEdge;
+            const zTop = pz * sEdge;
+            const yTop = topCrownAt(xTop, zTop);
+            const yWall = 958;
+            const drop = Math.max(2, yTop - yWall);
+            const s = sEdge + (1 - sEdge) * Math.sin(ang);
+            const y = yTop - drop * (1 - Math.cos(ang));
+            // Outward smooth shoulder normal blending from dome normal to horizontal radial
+            const rLen = Math.hypot(px, pz) || 1;
+            const dnx = (64 * xTop) / (225 * 225);
+            const dnz = (16 * zTop) / (100 * 100);
+            const hnx = px / rLen;
+            const hnz = pz / rLen;
+            const nx = dnx * Math.cos(ang) + hnx * Math.sin(ang);
+            const nz = dnz * Math.cos(ang) + hnz * Math.sin(ang);
+            const ny = Math.cos(ang);
+            row.push(addCrownV(px * s, y, pz * s, nx, ny, nz));
+          }
+          lipRingIdx.push(row);
+        }
+        let prevRow = domeRingIdx[radialRings - 1];
+        for (const curRow of lipRingIdx) {
+          for (let pi = 0; pi < nP; pi++) {
+            const pj = (pi + 1) % nP;
+            crownIdx.push(prevRow[pi], curRow[pj], prevRow[pj]);
+            crownIdx.push(prevRow[pi], curRow[pi], curRow[pj]);
+          }
+          prevRow = curRow;
+        }
+        const crownGeo = new THREE.BufferGeometry();
+        crownGeo.setAttribute('position', new THREE.Float32BufferAttribute(crownVerts, 3));
+        crownGeo.setAttribute('normal', new THREE.Float32BufferAttribute(crownNorms, 3));
+        crownGeo.setIndex(crownIdx);
+        addMesh(group, crownGeo, bodyMat, {
+          name: 'onrtb_hex_crown',
+          label: 'O-NRTB Smooth Arched Top Crown (H 2313)',
+          dimsMm: '450 W × 200 D · 32 mm Smooth Arc Rise (968→1000 mm)',
           materialName: 'Flexible Rotationally Moulded Polymer (H 2314)',
         });
 
