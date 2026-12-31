@@ -1385,7 +1385,7 @@ export const TRAFFIC_SIGN_MODELS = [
         label: '40×40 Solid Square Internal Steel Bar',
       });
 
-      // Up to 8 directional 700×120×3mm aluminium blades with 1.5mm S.S. brackets
+      // Up to 8 directional 700×120×3mm aluminium blades (blue PDS face w/ 6mm white border on both sides)
       const angles = [0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, (3 * Math.PI) / 4, (-3 * Math.PI) / 4];
       const bladeShape = new THREE.Shape();
       bladeShape.moveTo(0, mm(-60));
@@ -1396,6 +1396,24 @@ export const TRAFFIC_SIGN_MODELS = [
       bladeShape.closePath();
       const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: mm(3), bevelEnabled: false });
       bladeGeo.translate(0, 0, -mm(1.5));
+
+      const borderMm = 8;
+      const tipInset = borderMm * Math.SQRT2;
+      const blueShape = new THREE.Shape();
+      blueShape.moveTo(mm(borderMm), mm(-(60 - borderMm)));
+      blueShape.lineTo(mm(640 - (tipInset - borderMm)), mm(-(60 - borderMm)));
+      blueShape.lineTo(mm(700 - tipInset), 0);
+      blueShape.lineTo(mm(640 - (tipInset - borderMm)), mm(60 - borderMm));
+      blueShape.lineTo(mm(borderMm), mm(60 - borderMm));
+      blueShape.closePath();
+      const blueFaceGeo = new THREE.ExtrudeGeometry(blueShape, { depth: mm(3.3), bevelEnabled: false });
+      blueFaceGeo.translate(0, 0, -mm(1.65));
+      const pdsBlueMat = new THREE.MeshStandardMaterial({
+        color: 0x0055a5,
+        roughness: 0.34,
+        metalness: 0.08,
+        userData: { materialLabel: 'Reflective Traffic Blue Sheeting (PDS Plate)' },
+      });
 
       for (let i = 0; i < count; i++) {
         const by = aboveH - 110 - i * 160;
@@ -1436,8 +1454,14 @@ export const TRAFFIC_SIGN_MODELS = [
         }
         addMesh(g, bladeGeo, mats.whiteBand, {
           x: mm(46),
-          name: 'ped_dir_blade',
-          label: '700×120×3 Aluminium Pedestrian Sign Blade',
+          name: 'ped_dir_blade_border',
+          label: '700×120×3 PDS Blade White Border',
+          dimsMm: '700 × 120 × 3 mm',
+        });
+        addMesh(g, blueFaceGeo, pdsBlueMat, {
+          x: mm(46),
+          name: 'ped_dir_blade_face',
+          label: 'PDS Blue Directional Sign Face (8mm white border)',
           dimsMm: '700 × 120 × 3 mm',
         });
         group.add(g);
