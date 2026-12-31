@@ -139,8 +139,14 @@ export default function SignGallery() {
       const navbar = document.querySelector('.navbar');
       const navHeight = navbar ? navbar.offsetHeight : 71; // Default to ~71px if not loaded
       if (headerEl) {
-        headerEl.style.position = 'sticky';
-        headerEl.style.top = `${navHeight}px`;
+        if (window.innerWidth <= 768) {
+          // On mobile, let the multi-row toolbar scroll naturally instead of pinning over half the viewport
+          headerEl.style.position = 'static';
+          headerEl.style.top = '';
+        } else {
+          headerEl.style.position = 'sticky';
+          headerEl.style.top = `${navHeight}px`;
+        }
         headerEl.style.zIndex = '900'; // Make sure it's above other elements but below navbar (1000)
         headerEl.style.background = headerEl.style.background || 'var(--background, #fff)';
       }
