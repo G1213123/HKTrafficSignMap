@@ -1251,32 +1251,76 @@ export const TRAFFIC_SIGN_MODELS = [
     title: 'Single Post Traffic Sign Support',
     category: 'Traffic Signs & Street Name Plates',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2147g.pdf',
-    description: 'Standard Ø76.1×3.6 CHS traffic sign post (3m / 3.5m / 4m) with BS 5252F grey or Restricted-Zone green/yellow/red colour coding.',
+    description: 'Standard Ø76.1×3.6 CHS traffic sign post (3m / 3.5m / 4m manufactured length, Note 10) with welded 150×150×6mm base plate, internal 40×40 solid bar (800mm AGL), and BS 5252F grey or Restricted-Zone colour coding.',
     specs: {
-      steel: 'Ø76.1×3.6 Medium Series CHS (BS EN 10255) + 40×40×800 internal bar',
-      concrete: 'Grade 20/20 (300×300×450 or 400×400×450 footing)',
+      steel: 'Ø76.1×3.6 Medium Series CHS (BS EN 10255) + 40×40 solid bar (800 mm AGL, Note 13) + welded 150×150×6 mm base plate (4 mm fillet weld)',
+      concrete: 'Grade 20/20: Concrete 300×300×450 / 400×400×450; Soil & Block Paved 300×300×500 / 400×400×600 (100 mm cover below base plate)',
       finish: 'Paint System I: BS 5252F 18B19 Grey or BS 381C Restricted Zone colours',
-      notes: 'Note 7: Green (262) 8am–10am & 5pm–7pm; Yellow (355) 7am–7pm; Red (537) 7am–12pm.',
+      notes: 'Note 7: Green (262) 8am–10am & 5pm–7pm; Yellow (355) 7am–7pm; Red (537) 7am–12pm. Note 10: Manufactured post length 3m / 3.5m / 4m ("Say 3000" on drg is G.L. to C.G. of sign plates). Note 11: In block paved footpath, footing lowered for paving blocks + sand course (90 mm) and adopts soil footing sizes. Companion Sheet 2: H 2148C.',
     },
     params: [
-      { key: 'postLength', label: 'Manufactured Post Length', type: 'select', options: [{ value: 3000, label: '3000 mm' }, { value: 3500, label: '3500 mm' }, { value: 4000, label: '4000 mm' }], default: 3000 },
+      { key: 'postLength', label: 'Manufactured Post Length (Note 10)', type: 'select', options: [{ value: 3000, label: '3000 mm (total tube)' }, { value: 3500, label: '3500 mm (total tube)' }, { value: 4000, label: '4000 mm (total tube)' }], default: 3000 },
+      { key: 'footingType', label: 'Footing / Surface (Note 11)', type: 'select', options: [{ value: 'concrete', label: 'Concrete Pavement (top at G.L.)' }, { value: 'soil', label: 'Soil (top at G.L.)' }, { value: 'block_paved', label: 'Block Paved Footpath (−90 mm, soil size)' }], default: 'concrete' },
+      { key: 'signArea', label: 'Sign Plate Area (Footing Table)', type: 'select', options: [{ value: 'small', label: 'A < 0.5 m² (300×300 footing)' }, { value: 'large', label: '0.5 < A < 1.0 m² (400×400 footing)' }], default: 'small' },
       { key: 'postColor', label: 'Post Colour (Note 7)', type: 'select', options: [{ value: 'grey', label: 'Standard Grey (BS 18B19)' }, { value: 'yellow', label: '7am–7pm Restricted (Yellow 355)' }, { value: 'red', label: '7am–12pm Restricted (Red 537)' }, { value: 'green', label: 'Peak Hours Restricted (Green 262)' }], default: 'grey' },
       { key: 'signFace', label: 'Sign Face', type: 'select', options: [{ value: 'speed50', label: '50 km/h Speed Limit (Ø600)' }, { value: 'no_entry', label: 'No Entry (Ø600)' }, { value: 'give_way', label: 'Give Way 讓路 (600mm)' }], default: 'speed50' },
     ],
     build(params, mats) {
       const group = new THREE.Group();
       const postLen = Number(params.postLength);
-      const embed = 450;
-      const aboveH = postLen - embed;
+      const footingType = params.footingType || 'concrete';
+      const isLargeArea = params.signArea === 'large';
+
+      // Footing table per H 2147G Note 11:
+      // - In concrete pavement: A < 0.5 m² → 300×300×450; 0.5 < A < 1.0 m² → 400×400×450
+      // - In soil (and block paved footpath per Note 11): A < 0.5 m² → 300×300×500; 0.5 < A < 1.0 m² → 400×400×600
+      const usesSoilSize = footingType === 'soil' || footingType === 'block_paved';
+      const footingTopOffset = footingType === 'block_paved' ? 90 : 0; // 60 mm paving blocks + 30 mm sand course
+      const footW = isLargeArea ? 400 : 300;
+      const footD = usesSoilSize ? (isLargeArea ? 600 : 500) : 450;
+      const footingBottomY = -footingTopOffset - footD;
+
+      // 150×150×6 mm base plate welded to bottom of post with 100 mm concrete cover below plate (scaled from H 2147G)
+      const coverBelowPlate = 100;
+      const basePlateThk = 6;
+      const plateBottomY = footingBottomY + coverBelowPlate;
+      const plateTopY = plateBottomY + basePlateThk;
+
+      // Post manufactured length runs from top of welded base plate up to underside of H 2300 dome cap
+      const postBottomY = plateTopY;
+      const aboveH = postBottomY + postLen;
       const postMat = getFinishMat(mats, params.postColor);
 
       createCylMm(group, 38.05, 38.05, postLen, postMat, {
-        y: mm((aboveH - embed) / 2),
+        y: mm(postBottomY + postLen / 2),
         name: 'sign_post',
         label: 'Ø76.1×3.6 CHS Traffic Sign Post',
+        dimsMm: `Ø76.1 × ${postLen} mm (${aboveH} mm AGL)`,
         materialName: 'Medium Series CHS (BS EN 10255) · Galvanized + Paint Sys I',
       }, 24);
       addH2300ADomeCapMm(group, 76.1, aboveH, postMat, mats);
+
+      // 4 mm continuous fillet weld collar joining CHS post bottom to top face of 150×150×6 base plate (H 2147G / H 2148C)
+      createCylMm(group, 38.05, 42.05, 4, mats.galvanizedSteel, {
+        y: mm(plateTopY + 2),
+        isFooting: true,
+        name: 'base_plate_fillet_weld',
+        label: '4 mm Continuous Fillet Weld (H 2147G / H 2148C)',
+        dimsMm: 'Ø76.1–84.1 × 4 mm leg',
+        materialName: 'Continuous Fillet Weld · 2 Coats Zinc-Rich Paint (BS 4652)',
+      }, 24);
+
+      // 40×40 solid square steel bar resting freely on top of base plate inside the CHS tube up to 800 mm AGL (Note 13)
+      const barTopY = 800;
+      const barLen = barTopY - plateTopY;
+      createBoxMm(group, 40, barLen, 40, mats.galvanizedSteel, {
+        y: mm(plateTopY + barLen / 2),
+        isFooting: true,
+        name: 'internal_solid_bar',
+        label: '40×40 Solid Square Steel Bar (Note 13)',
+        dimsMm: `40 × 40 × ${barLen} mm (800 mm AGL)`,
+        materialName: 'Grade S275 Mild Steel · Hot-Dip Galvanized (loose on base plate)',
+      });
 
       const tex = createTrafficSignTexture(params.signFace);
       const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.05 });
@@ -1337,12 +1381,42 @@ export const TRAFFIC_SIGN_MODELS = [
         });
       }
 
-      createConcreteFootingMm(group, 300, 300, embed, { w: 150, h: 6, d: 150, yOffsetFromBottom: 50 }, mats);
+      const concreteLabel = footingType === 'block_paved'
+        ? `Grade 20/20 Concrete Footing (Top −90 mm for Paving & Sand · Soil Size ${footW}×${footW}×${footD})`
+        : footingType === 'soil'
+          ? `Grade 20/20 Concrete Footing (In Soil · ${footW}×${footW}×${footD})`
+          : `Grade 20/20 Concrete Footing (Concrete Pavement · ${footW}×${footW}×${footD})`;
+
+      createConcreteFootingMm(
+        group,
+        footW,
+        footW,
+        footD,
+        { w: 150, h: basePlateThk, d: 150, yOffsetFromBottom: coverBelowPlate + basePlateThk / 2 },
+        mats,
+        { topY: mm(-footingTopOffset), concreteGrade: concreteLabel }
+      );
+
+      // Sloped drainage top ("Fall" on H 2147G) when footing top is exposed at ground level
+      if (footingTopOffset === 0) {
+        const fallH = 25;
+        const fallMesh = createCylMm(group, 54, footW / Math.SQRT2, fallH, mats.concreteFooting, {
+          y: mm(fallH / 2 - 2),
+          ry: Math.PI / 4,
+          isFooting: true,
+          name: 'footing_fall_haunch',
+          label: 'Sloped Footing Top ("Fall" · H 2147G)',
+          dimsMm: `${footW} × ${footW} × ${fallH} mm fall`,
+          materialName: concreteLabel,
+        }, 4);
+        fallMesh.receiveShadow = false;
+        fallMesh.renderOrder = 2;
+      }
 
       return {
         group,
-        dimensionsMm: { length: 600, width: 100, height: aboveH + 15 },
-        summary: `Post ${postLen}mm (${aboveH}mm above ground) · Ø76.1×3.6 CHS`,
+        dimensionsMm: { length: 600, width: Math.max(100, footW), height: aboveH + 15 },
+        summary: `Post ${postLen}mm (AGL ${aboveH}mm · Sign C.G. ${signY}mm) · Footing ${footW}×${footW}×${footD}mm${footingTopOffset ? ' @ −90mm' : ''}`,
       };
     },
   },
