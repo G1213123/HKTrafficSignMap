@@ -1385,28 +1385,59 @@ export const TRAFFIC_SIGN_MODELS = [
         label: '40×40 Solid Square Internal Steel Bar',
       });
 
-      // Up to 8 directional 700×120×3mm aluminium blades (blue PDS face w/ 6mm white border on both sides)
+      // Up to 8 directional 700×120×3mm aluminium blades (blue PDS face w/ 8mm white border & rounded corners)
       const angles = [0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, (3 * Math.PI) / 4, (-3 * Math.PI) / 4];
-      const bladeShape = new THREE.Shape();
-      bladeShape.moveTo(0, mm(-60));
-      bladeShape.lineTo(mm(640), mm(-60));
-      bladeShape.lineTo(mm(700), 0);
-      bladeShape.lineTo(mm(640), mm(60));
-      bladeShape.lineTo(0, mm(60));
-      bladeShape.closePath();
-      const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: mm(3), bevelEnabled: false });
-      bladeGeo.translate(0, 0, -mm(1.5));
+      const makeRoundedPolyShape = (ptsMm, cornerRadiusMm) => {
+        const s = new THREE.Shape();
+        const n = ptsMm.length;
+        for (let i = 0; i < n; i++) {
+          const prev = ptsMm[(i - 1 + n) % n];
+          const curr = ptsMm[i];
+          const next = ptsMm[(i + 1) % n];
+          const dx1 = prev[0] - curr[0];
+          const dy1 = prev[1] - curr[1];
+          const len1 = Math.hypot(dx1, dy1);
+          const dx2 = next[0] - curr[0];
+          const dy2 = next[1] - curr[1];
+          const len2 = Math.hypot(dx2, dy2);
+          const ux1 = dx1 / len1;
+          const uy1 = dy1 / len1;
+          const ux2 = dx2 / len2;
+          const uy2 = dy2 / len2;
+          const dot = Math.max(-1, Math.min(1, ux1 * ux2 + uy1 * uy2));
+          const halfAng = Math.acos(dot) / 2;
+          const pullback = Math.min(cornerRadiusMm / Math.max(0.05, Math.tan(halfAng)), len1 * 0.4, len2 * 0.4);
+          const pIn = [mm(curr[0] + ux1 * pullback), mm(curr[1] + uy1 * pullback)];
+          const pOut = [mm(curr[0] + ux2 * pullback), mm(curr[1] + uy2 * pullback)];
+          if (i === 0) s.moveTo(pIn[0], pIn[1]);
+          else s.lineTo(pIn[0], pIn[1]);
+          s.quadraticCurveTo(mm(curr[0]), mm(curr[1]), pOut[0], pOut[1]);
+        }
+        s.closePath();
+        return s;
+      };
 
+      const outerR = 16;
       const borderMm = 8;
       const tipInset = borderMm * Math.SQRT2;
-      const blueShape = new THREE.Shape();
-      blueShape.moveTo(mm(borderMm), mm(-(60 - borderMm)));
-      blueShape.lineTo(mm(640 - (tipInset - borderMm)), mm(-(60 - borderMm)));
-      blueShape.lineTo(mm(700 - tipInset), 0);
-      blueShape.lineTo(mm(640 - (tipInset - borderMm)), mm(60 - borderMm));
-      blueShape.lineTo(mm(borderMm), mm(60 - borderMm));
-      blueShape.closePath();
-      const blueFaceGeo = new THREE.ExtrudeGeometry(blueShape, { depth: mm(3.3), bevelEnabled: false });
+      const bladeShape = makeRoundedPolyShape(
+        [[0, -60], [640, -60], [700, 0], [640, 60], [0, 60]],
+        outerR
+      );
+      const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: mm(3), bevelEnabled: false, curveSegments: 12 });
+      bladeGeo.translate(0, 0, -mm(1.5));
+
+      const blueShape = makeRoundedPolyShape(
+        [
+          [borderMm, -(60 - borderMm)],
+          [640 - (tipInset - borderMm), -(60 - borderMm)],
+          [700 - tipInset, 0],
+          [640 - (tipInset - borderMm), 60 - borderMm],
+          [borderMm, 60 - borderMm],
+        ],
+        Math.max(2, outerR - borderMm)
+      );
+      const blueFaceGeo = new THREE.ExtrudeGeometry(blueShape, { depth: mm(3.3), bevelEnabled: false, curveSegments: 12 });
       blueFaceGeo.translate(0, 0, -mm(1.65));
       const pdsBlueMat = new THREE.MeshStandardMaterial({
         color: 0x0055a5,
