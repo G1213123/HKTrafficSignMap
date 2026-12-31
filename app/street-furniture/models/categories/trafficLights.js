@@ -772,7 +772,7 @@ export const TRAFFIC_LIGHT_MODELS = [
       steel: 'Ø114.3mm (100mm NB) G.I. Signal Pole + Tapered Brackets & M10 S.S. Clamp Bolts',
       concrete: 'Grade 20/20 Concrete Foundation (500×500×600mm, Ref. H 2146 / EM(A1)-15348)',
       finish: 'Traffic Signal Olive-Grey Pole; Matte Black Chamfered Housing & Thick-Walled Visors',
-      notes: 'Typical HK installation dimensions per TPDM Vol. 4 (Ø200/Ø300mm aspects).',
+      notes: 'Typical HK dimensions per TPDM Vol. 4 (Ø200/Ø300mm aspects). Backing board (630×1200mm for Ø200; 762×1522mm for Ø300) has no fabrication table in TPDM Vol. 4 — sized from TPDM Vol. 2 Ch. 3 central reserve allowances (1.65m vs 1.30m for Ø200; 1.95m vs 1.40m for Ø300) with a nominal 50mm white border (UK TSRGD / BS 505: 45–55mm).',
     },
     params: [
       { key: 'poleHeight', label: 'Pole Height Above Ground', type: 'range', min: 3200, max: 4200, step: 100, default: 3600, unit: 'mm' },
@@ -830,7 +830,7 @@ export const TRAFFIC_LIGHT_MODELS = [
       steel: 'Ø114.3mm (100mm NB) G.I. Signal Pole + Tapered Bolted Brackets per Head',
       concrete: 'Grade 20/20 Concrete Foundation (500×500×600mm, Ref. H 2146 / EM(A1)-15348)',
       finish: 'Olive-Grey Pole; Matte Black Chamfered Housings; Dark Grey Speaker; BS 381C Yellow eATS Unit',
-      notes: 'Speaker mounted at 1.85–2.0m (1950mm shown); touch sensor at 0.9–1.2m (1050mm shown) per TD eATS guidelines.',
+      notes: 'Speaker mounted at 1.85–2.0m (1950mm shown); touch sensor at 0.9–1.2m (1050mm shown) per TD eATS guidelines. Backing board (630×1200mm for Ø200; 762×1522mm for Ø300) sized from TPDM Vol. 2 Ch. 3 central reserve allowances (1.65m vs 1.30m for Ø200; 1.95m vs 1.40m for Ø300) with a nominal 50mm white border (UK TSRGD / BS 505: 45–55mm).',
     },
     params: [
       { key: 'poleHeight', label: 'Pole Height Above Ground', type: 'range', min: 3400, max: 4400, step: 100, default: 3700, unit: 'mm' },
