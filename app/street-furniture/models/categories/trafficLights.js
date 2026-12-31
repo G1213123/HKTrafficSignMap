@@ -267,8 +267,8 @@ function addPoleCollarMm(parent, poleDiaMm, yMm, collarH, ry, armLenMm, mat, bol
 // Sculpted 3-aspect vehicular signal head (chamfered triangular rear body + 3 round pods + thick top visors)
 function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase, showBackingBoard, mats) {
   const is300 = lensDiaMm === 300;
-  const modGap = is300 ? 8 : 6;
-  const modBevel = is300 ? 5 : 4;
+  const modGap = 2;
+  const modBevel = is300 ? 4 : 3;
   const headW = is300 ? 356 : 260;
   const rearW = Math.round(headW * 0.42);
   const pitch = headW + modGap;
@@ -434,8 +434,8 @@ function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedS
   const poleR = poleDiaMm / 2;
   const armLen = 88;
   const lensDia = 190;
-  const pedGap = 6;
-  const pedBevel = 4;
+  const pedGap = 2;
+  const pedBevel = 3;
   const pedW = 244;
   const rearW = 104;
   const pedPitch = pedW + pedGap;
@@ -774,7 +774,7 @@ export const TRAFFIC_LIGHT_MODELS = [
       const poleDia = 114.3;
       const poleH = Number(params.poleHeight) || 3600;
       const lensDia = Number(params.lensDia) || 200;
-      const headH = lensDia === 300 ? 1084 : 792;
+      const headH = lensDia === 300 ? 1072 : 784;
       const headBotY = poleH - 120 - headH;
 
       addSignalPole(group, poleDia, poleH, mats);
@@ -853,7 +853,7 @@ export const TRAFFIC_LIGHT_MODELS = [
       const poleDia = 114.3;
       const poleH = Number(params.poleHeight) || 3700;
       const lensDia = Number(params.lensDia) || 200;
-      const headH = lensDia === 300 ? 1084 : 792;
+      const headH = lensDia === 300 ? 1072 : 784;
       const vehBotY = poleH - 120 - headH;
       const pedBotY = Math.max(2050, vehBotY - 360);
 
