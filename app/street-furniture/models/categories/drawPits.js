@@ -291,11 +291,13 @@ function createKeyholeAssemblyMm(parent, material, mats, {
   bezelH = 6,
   oval = false,
   rotRad = 0,
+  rotY = 0,
   name = 'keyhole_bezel',
   label = 'UFO Keyhole Lifting Void (Ø20 + 12mm slide slot)',
 } = {}) {
   const g = new THREE.Group();
   g.position.set(mm(xMm), mm(yTopMm), mm(zMm));
+  if (rotY) g.rotation.y = rotY;
 
   // Matte pitch-dark cavity floor just above cover surface so the punched void always reads deep & hollow
   const voidMat = new THREE.MeshStandardMaterial({
@@ -688,13 +690,17 @@ function buildLightDutyCoverH2180(parent, mats, { topY = 0, lidOffsetMm = 0, lab
 function buildPressedAngleCoverAssembly(parent, mats, {
   clearW,
   clearD,
+  coverW = null,
+  coverD = null,
   frameH = 78,
   coverH = 75,
   labelText = 'E&M',
+  labelZ = null,
   topY = 0,
   lidOffsetMm = 0,
   meshLabel = 'B.S. 4483 Ref. No. B385 Mesh',
   tripleKeyhole = false,
+  quadKeyhole = false,
   x = 0,
   z = 0,
 } = {}) {
@@ -718,9 +724,9 @@ function buildPressedAngleCoverAssembly(parent, mats, {
     label: '78×53×3 M.S. Pressed Angle Frame Wall',
   });
 
-  // Cover tray (5mm smaller than frame pocket on each side for clean fit)
-  const covW = innerRimW - 11;
-  const covD = innerRimD - 11;
+  // Cover tray (explicit size e.g. 595×595 for H 2169B, otherwise 5.5mm clearance per side)
+  const covW = coverW != null ? coverW : innerRimW - 11;
+  const covD = coverD != null ? coverD : innerRimD - 11;
   const lid = new THREE.Group();
   lid.position.y = mm(lidOffsetMm);
 
@@ -748,8 +754,34 @@ function buildPressedAngleCoverAssembly(parent, mats, {
     if (o.name === 'b385_mesh') o.userData.label = meshLabel;
   });
 
-  // Keyhole plate(s) per Detail 'X' (H 2165B UFO keyhole) or triple oval keyholes (H 2169B)
-  if (tripleKeyhole) {
+  // Keyhole plate(s): 4 radial oval keyholes (H 2169B), legacy 3-keyhole, or Detail 'X' UFO keyhole (H 2165B)
+  if (quadKeyhole) {
+    const khOffsetW = covW / 2 - 53;
+    const khOffsetD = covD / 2 - 53;
+    const positions = [
+      [0, -khOffsetD, Math.PI / 2],
+      [0, khOffsetD, Math.PI / 2],
+      [-khOffsetW, 0, 0],
+      [khOffsetW, 0, 0],
+    ];
+    for (const [kx, kz, ry] of positions) {
+      createKeyholeAssemblyMm(lid, mats.galvanizedSteel, mats, {
+        xMm: kx,
+        yTopMm: 0,
+        zMm: kz,
+        outerW: 100,
+        outerD: 66,
+        outerRound: false,
+        slotLen: 45,
+        slotW: 22,
+        bezelH: 4,
+        oval: true,
+        rotY: ry,
+        name: 'keyhole_oval',
+        label: 'H 2169B Oval Keyhole Pocket (100×66 w/ 45×22 R11 Slot)',
+      });
+    }
+  } else if (tripleKeyhole) {
     for (const [kx, kz] of [[0, -covD / 2 + 55], [0, covD / 2 - 55], [covW / 2 - 55, 0]]) {
       createKeyholeAssemblyMm(lid, mats.galvanizedSteel, mats, {
         xMm: kx,
@@ -789,7 +821,7 @@ function buildPressedAngleCoverAssembly(parent, mats, {
     Math.min(covW * 0.52, 180),
     Math.min(covD * 0.28, 72),
     0,
-    { z: -covD * 0.22, bgHex: '#929692', fgHex: '#25292d', borderHex: '#6c706c', matFallback: mats.concreteExposed }
+    { z: labelZ != null ? labelZ : -covD * 0.22, bgHex: '#929692', fgHex: '#25292d', borderHex: '#6c706c', matFallback: mats.concreteExposed }
   );
 
   root.add(lid);
@@ -1306,12 +1338,12 @@ export const DRAW_PIT_MODELS = [
     title: 'ATC Cable Draw-In Pit & Cover',
     category: 'Roadside Infrastructure & Pits',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2168a.pdf',
-    description: 'Concrete cable draw-in pit (501×401 internal, 701×601 outer, 100mm walls, 450–1000mm depth) with Ø100 I.D. cable duct entries, Ø50 floor drain hole, 78×53×3 pressed-angle frame (607×507), and concrete-filled "E&M" cover with C 283 mesh and triple oval keyholes.',
+    description: 'Concrete cable draw-in pit (501×501 internal, 701×701 outer, 100mm walls, 450–1000mm depth) with Ø100 I.D. cable duct entries, Ø50 floor drain hole, 78×53×3 pressed-angle frame (607×607), and concrete-filled 595×595 "E&M" cover with C 283 mesh and 4 radial oval keyholes.',
     specs: {
-      steel: '78×53×3 M.S. Pressed Angle Frame (607×507) + C 283 Mesh',
+      steel: '78×53×3 M.S. Pressed Angle Frame (607×607) + C 283 Mesh',
       concrete: 'Grade 20/20 Pit (100mm walls, 50mm base); Grade 30/20 Cover Fill',
       finish: 'HDG Frame/Cover (BS EN ISO 1461) + Engraved "E&M" (100mm H)',
-      notes: 'Includes 3 oval keyholes w/ Ø15 drain holes per H 2169B.',
+      notes: 'Includes 4 radial oval keyholes (100×66 pocket, 45×22 R11 slot) per H 2169B.',
     },
     params: [
       { key: 'chamberDepth', label: 'Pit Depth', type: 'range', min: 450, max: 1000, step: 50, default: 650, unit: 'mm' },
@@ -1323,18 +1355,18 @@ export const DRAW_PIT_MODELS = [
       const lidOffset = Number(params.lidOffset || 0);
       const floorTopY = -depth;
 
-      // Top recessed wall collar (flush at road level y=0) housing 607×507×78mm H 2169B frame
-      createHollowRingMm(group, 701, 601, 609, 509, 78, mats.concreteExposed, {
+      // Top recessed wall collar (flush at road level y=0) housing 607×607×78mm H 2168A/H 2169B frame
+      createHollowRingMm(group, 701, 701, 609, 609, 78, mats.concreteExposed, {
         y: mm(-39),
         name: 'drawin_pit_wall_recess',
         label: 'Cable Draw-In Pit Recessed Collar (flush at y=0)',
       });
-      createHollowRingMm(group, 701, 601, 501, 401, depth - 78, mats.concreteExposed, {
+      createHollowRingMm(group, 701, 701, 501, 501, depth - 78, mats.concreteExposed, {
         y: mm((-78 + floorTopY) / 2),
         name: 'drawin_pit_walls',
-        label: 'Cable Draw-In Pit Walls (100mm thk, 501×401 internal)',
+        label: 'Cable Draw-In Pit Walls (100mm thk, 501×501 internal)',
       });
-      createSlabWithHoleMm(group, 701, 601, 50, 50, mats.concreteExposed, {
+      createSlabWithHoleMm(group, 701, 701, 50, 50, mats.concreteExposed, {
         y: mm(floorTopY - 25),
         name: 'drawin_pit_base',
         label: '50mm Pit Base Slab (Ø50 drain hole)',
@@ -1352,29 +1384,32 @@ export const DRAW_PIT_MODELS = [
         });
         createHollowPipeMm(group, 100, 110, 260, mats.pvcDuct, {
           y: mm(ductY),
-          z: mm(s * 380),
+          z: mm(s * 430),
           name: 'cable_duct_100',
           label: 'Ø100 I.D. Cable Duct',
         });
       }
 
-      // H 2168A / H 2169B Cover & Frame (501×401 inner + 53 flange => 607×507 frame)
+      // H 2168A / H 2169B Cover & Frame (501×501 clear + 53 flange => 607×607 frame, 595×595 cover)
       buildPressedAngleCoverAssembly(group, mats, {
         clearW: 501,
-        clearD: 401,
+        clearD: 501,
+        coverW: 595,
+        coverD: 595,
         frameH: 78,
         coverH: 75,
         labelText: 'E&M',
+        labelZ: 0,
         topY: 0,
         lidOffsetMm: lidOffset,
         meshLabel: 'B.S. 4483 Ref. No. C283 Mesh',
-        tripleKeyhole: true,
+        quadKeyhole: true,
       });
 
       return {
         group,
-        dimensionsMm: { length: 1120, width: 1020, height: depth + 50 + lidOffset },
-        summary: `Cable draw-in pit 701×601 (in 501×401) · Depth ${depth}mm · H 2169B cover`,
+        dimensionsMm: { length: 1120, width: 1120, height: depth + 50 + lidOffset },
+        summary: `Cable draw-in pit 701×701 (in 501×501) · Depth ${depth}mm · 595×595 H 2169B cover`,
       };
     },
   },
