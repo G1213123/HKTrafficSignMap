@@ -299,8 +299,8 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
     userData: { materialLabel: 'Signal Pole Mounting Bracket (Olive-Grey)' },
   });
 
-  // Twin bolted Ø114.3 collars + tapered mounting arms bridging pole to chamfered housing back
-  for (const by of [headBottomY + headH * 0.23, headBottomY + headH * 0.77]) {
+  // Twin bolted Ø114.3 collars + tapered mounting arms bridging pole to chamfered housing backs
+  for (const by of [headCenterY - pitch, headCenterY + pitch]) {
     addPoleCollarMm(group, poleDiaMm, by, 44, 0, armLen + 18, bracketMat, mats.stainlessSteel, 'veh_mount');
   }
 
@@ -359,25 +359,23 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
     });
   }
 
-  // Sculpted chamfered triangular-rear housing body
+  // 3 individual chamfered modular aspect housings with maintenance gaps & inter-module spigots
   const headGroup = new THREE.Group();
   headGroup.position.set(0, mm(headCenterY), 0);
-  const bodyGeo = createChamferedHousingGeo(headW, rearW, headD, headH - 12, 22, 7);
-  addMesh(headGroup, bodyGeo, housingMat, {
-    z: mm(headBackZ),
-    name: 'veh_signal_housing',
-    label: `3-Aspect Vehicular Signal Head (Ø${lensDiaMm} mm, Chamfered Body)`,
-    dimsMm: `${headW} × ${headD} × ${headH} mm`,
-  });
+  const modGap = is300 ? 20 : 18;
+  const modBevel = is300 ? 10 : 8;
+  const modTotalH = pitch - modGap;
+  const modBodyH = modTotalH - modBevel * 2;
+  const modGeo = createChamferedHousingGeo(headW - modBevel * 2, Math.max(rearW - modBevel * 2, 40), headD, modBodyH, is300 ? 22 : 18, modBevel);
 
-  // Subtle horizontal division grooves separating the 3 stacked signal modules
+  // Recessed inter-module mounting/cable connector necks bridging the maintenance gaps
   for (const gy of [pitch / 2, -pitch / 2]) {
-    createBoxMm(headGroup, headW - 8, 6, 56, podMat, {
+    createCylMm(headGroup, is300 ? 28 : 24, is300 ? 28 : 24, modGap + modBevel * 2 + 10, podMat, {
       y: mm(gy),
-      z: mm(headFrontZ - 26),
-      name: 'veh_module_seam',
-      label: 'Aspect Module Seam Groove',
-    });
+      z: mm(headBackZ + headD * 0.42),
+      name: 'veh_module_connector',
+      label: 'Inter-Module Cable / Hinge Spigot',
+    }, 20);
   }
 
   // 3 circular cylindrical aspect pods (Red top, Amber middle, Green bottom) + thick TOP visors
@@ -387,6 +385,14 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
     { key: 'green', y: -pitch, hex: '#14e874', dim: '#0c3d22', emissive: 0x10dc6c, label: `Green Aspect (Ø${lensDiaMm} mm)` },
   ];
   for (const sp of lensSpecs) {
+    addMesh(headGroup, modGeo, housingMat, {
+      y: mm(sp.y),
+      z: mm(headBackZ),
+      name: `veh_signal_housing_${sp.key}`,
+      label: `${sp.key.toUpperCase()} Aspect Module Housing (Chamfered, Ø${lensDiaMm} mm)`,
+      dimsMm: `${headW} × ${headD} × ${modTotalH} mm`,
+    });
+
     const isLit = phase === sp.key;
     // Slight forward cylindrical pod shoulder
     createCylMm(headGroup, lensDiaMm / 2 + 18, lensDiaMm / 2 + 24, 24, housingMat, {
@@ -431,8 +437,8 @@ function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedS
   const lensDia = 190;
   const pedW = 268;
   const rearW = 112;
-  const pedPitch = 238;
-  const pedH = 516;
+  const pedPitch = 248;
+  const pedH = 520;
   const pedD = 185;
   const visorD = 155;
 
@@ -455,33 +461,41 @@ function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedS
     userData: { materialLabel: 'Signal Pole Mounting Bracket (Olive-Grey)' },
   });
 
-  // Twin bolted Ø114.3 collars + tapered side brackets connecting pole cleanly to chamfered pedestrian head back
-  for (const by of [pedBottomY + pedH * 0.25, pedBottomY + pedH * 0.75]) {
+  // Twin bolted Ø114.3 collars + tapered side brackets connecting pole cleanly behind each pedestrian module
+  const pedCenterY = pedBottomY + pedH / 2;
+  for (const by of [pedCenterY - pedPitch / 2, pedCenterY + pedPitch / 2]) {
     addPoleCollarMm(group, poleDiaMm, by, 40, ry, armLen + 18, bracketMat, mats.stainlessSteel, 'ped_mount');
   }
 
   const pedGroup = new THREE.Group();
-  pedGroup.position.set(0, mm(pedBottomY + pedH / 2), 0);
+  pedGroup.position.set(0, mm(pedCenterY), 0);
   pedGroup.rotation.y = ry;
   const headBackZ = poleR + armLen;
   const headFrontZ = headBackZ + pedD;
 
-  // Sculpted chamfered triangular-rear pedestrian head body (exact silhouette in CEDD PLAN!)
-  const bodyGeo = createChamferedHousingGeo(pedW, rearW, pedD, pedH - 10, 20, 6);
-  addMesh(pedGroup, bodyGeo, housingMat, {
-    z: mm(headBackZ),
-    name: 'ped_signal_housing',
-    label: '2-Aspect Pedestrian Signal Head (Chamfered Body)',
-    dimsMm: `${pedW} × ${pedD} × ${pedH} mm`,
-  });
-  // Horizontal seam groove between top Red Man & bottom Green Man pods
-  createBoxMm(pedGroup, pedW - 8, 6, 52, podMat, {
-    z: mm(headFrontZ - 24),
-    name: 'ped_module_seam',
-    label: 'Pedestrian Module Seam Groove',
-  });
+  // 2 individual chamfered modular pedestrian aspect housings with maintenance gap & inter-module spigot
+  const pedGap = 18;
+  const pedBevel = 8;
+  const pedModTotalH = pedPitch - pedGap;
+  const pedModBodyH = pedModTotalH - pedBevel * 2;
+  const pedModGeo = createChamferedHousingGeo(pedW - pedBevel * 2, Math.max(rearW - pedBevel * 2, 40), pedD, pedModBodyH, 18, pedBevel);
+
+  // Recessed inter-module mounting/cable connector neck bridging the maintenance gap
+  createCylMm(pedGroup, 22, 22, pedGap + pedBevel * 2 + 10, podMat, {
+    z: mm(headBackZ + pedD * 0.42),
+    name: 'ped_module_connector',
+    label: 'Inter-Module Cable / Hinge Spigot',
+  }, 20);
 
   for (const [key, yOff, isGreen] of [['red', pedPitch / 2, false], ['green', -pedPitch / 2, true]]) {
+    addMesh(pedGroup, pedModGeo, housingMat, {
+      y: mm(yOff),
+      z: mm(headBackZ),
+      name: `ped_signal_housing_${key}`,
+      label: `${isGreen ? 'Green' : 'Red'} Man Module Housing (Chamfered)`,
+      dimsMm: `${pedW} × ${pedD} × ${pedModTotalH} mm`,
+    });
+
     const isLit = pedPhase === key;
     // Cylindrical pod shoulder
     createCylMm(pedGroup, lensDia / 2 + 16, lensDia / 2 + 21, 22, housingMat, {
