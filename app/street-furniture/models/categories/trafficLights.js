@@ -105,26 +105,23 @@ function createVehLensTexture(rgbHex, dimHex, isLit) {
   return tex;
 }
 
-// Helper: Extrude a rounded-chamfer triangular/trapezoidal rear signal housing (matches CEDD PLAN & 3D!)
-function createChamferedHousingGeo(frontW, rearW, depthMm, heightMm, cornerR = 16, bevel = 6) {
-  // Plan profile in XY (X = width, Y = Z depth from back=0 to front=depthMm)
-  // After rotateX(-PI/2): local (x, y) -> (x, 0, -y), so draw with front at y = 0 and rear at y = depthMm
+// Helper: Extrude a shallow flat-backed SWARCO Futurit Mondial polycarbonate housing module
+function createChamferedHousingGeo(frontW, rearW, depthMm, heightMm, cornerR = 12, bevel = 3) {
   const fw = mm(frontW / 2);
   const rw = mm(rearW / 2);
   const d = mm(depthMm);
-  const cr = mm(Math.min(cornerR, frontW * 0.12));
-  const fShoulder = mm(Math.min(48, depthMm * 0.28)); // straight front bezel lip before angled rear chamfer!
+  const cr = mm(Math.min(cornerR, frontW * 0.08));
+  const fShoulder = mm(Math.min(52, depthMm * 0.36)); // straight front door lip before subtle side taper
 
   const shape = new THREE.Shape();
   shape.moveTo(-fw + cr, 0);
   shape.lineTo(fw - cr, 0);
   shape.quadraticCurveTo(fw, 0, fw, cr);
   shape.lineTo(fw, fShoulder);
-  // Swept triangular/chamfered side tapering cleanly to narrow rear spine
-  shape.lineTo(rw, d - cr * 0.7);
-  shape.quadraticCurveTo(rw * 0.85, d, rw * 0.45, d);
-  shape.lineTo(-rw * 0.45, d);
-  shape.quadraticCurveTo(-rw * 0.85, d, -rw, d - cr * 0.7);
+  shape.lineTo(rw, d - cr * 0.8);
+  shape.quadraticCurveTo(rw, d, rw - cr * 0.8, d);
+  shape.lineTo(-rw + cr * 0.8, d);
+  shape.quadraticCurveTo(-rw, d, -rw, d - cr * 0.8);
   shape.lineTo(-fw, fShoulder);
   shape.lineTo(-fw, cr);
   shape.quadraticCurveTo(-fw, 0, -fw + cr, 0);
@@ -136,16 +133,35 @@ function createChamferedHousingGeo(frontW, rearW, depthMm, heightMm, cornerR = 1
     bevelThickness: mm(bevel),
     bevelSize: mm(bevel),
     bevelSegments: 2,
-    curveSegments: 10,
+    curveSegments: 8,
   });
-  // Rotate so height runs along Y (centered at y = 0) and front face sits at z = 0 pointing toward +Z
   geo.rotateX(Math.PI / 2);
   geo.translate(0, mm(heightMm / 2), 0);
-  // Flip Z so front bezel face (originally y=0) sits at z = +depthMm and tapered rear sits at z = 0
   geo.rotateY(Math.PI);
   geo.translate(0, 0, mm(depthMm));
   geo.computeVertexNormals();
   return geo;
+}
+
+// Helper: Right-edge full-height hinge pin + bottom-left quarter-turn latch knob (Mondial photo detail)
+function addMondialDoorHardwareMm(parent, wMm, hMm, zFrontMm, yMm, mat, namePrefix) {
+  // Vertical cylindrical hinge pin along right (+X) front door seam
+  createCylMm(parent, 5, 5, hMm - 18, mat, {
+    x: mm(wMm / 2 - 4),
+    y: mm(yMm),
+    z: mm(zFrontMm - 3),
+    name: `${namePrefix}_hinge_pin`,
+    label: 'Door Hinge Pin (Right Edge)',
+  }, 10);
+  // Bottom-left (-X) quarter-turn latch knob
+  createCylMm(parent, 6.5, 6.5, 10, mat, {
+    x: mm(-wMm / 2 + 24),
+    y: mm(yMm - hMm / 2 + 24),
+    z: mm(zFrontMm + 5),
+    rx: Math.PI / 2,
+    name: `${namePrefix}_latch_knob`,
+    label: 'Quarter-Turn Door Latch Knob',
+  }, 12);
 }
 
 // Helper: Solid thick-walled TOP-mounted cutaway signal visor (cowl/hood) — guaranteed symmetric on +Y (TOP)!
@@ -264,16 +280,17 @@ function addPoleCollarMm(parent, poleDiaMm, yMm, collarH, ry, armLenMm, mat, bol
   parent.add(g);
 }
 
-// Sculpted 3-aspect vehicular signal head (chamfered triangular rear body + 3 round pods + thick top visors)
+// Sculpted 3-aspect vehicular signal head — SWARCO Futurit Mondial housing (280/811/160 for Ø200; 360/1081/217 for Ø300)
 function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase, showBackingBoard, mats) {
   const is300 = lensDiaMm === 300;
   const modGap = 2;
   const modBevel = is300 ? 4 : 3;
-  const headW = is300 ? 356 : 260;
-  const rearW = Math.round(headW * 0.42);
-  const pitch = headW + modGap;
-  const headH = pitch * 2 + headW;
-  const headD = is300 ? 225 : 195;
+  const headW = is300 ? 360 : 280;
+  const rearW = is300 ? 322 : 248;
+  const modTotalH = is300 ? 359 : 269; // 3×269 + 2×2 = 811mm (Ø200/210) | 3×359 + 2×2 = 1081mm (Ø300)
+  const pitch = modTotalH + modGap;
+  const headH = is300 ? 1081 : 811;
+  const headD = is300 ? 217 : 160;
   const visorD = is300 ? 235 : 195;
   const poleR = poleDiaMm / 2;
   const armLen = 48;
@@ -282,39 +299,37 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
   const headCenterY = headBottomY + headH / 2;
 
   const housingMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2e33,
-    roughness: 0.52,
-    metalness: 0.22,
-    userData: { materialLabel: 'Cast Aluminium / Polycarbonate Chamfered Signal Housing' },
+    color: 0x22262a,
+    roughness: 0.48,
+    metalness: 0.14,
+    userData: { materialLabel: 'UV-Stabilized Polycarbonate (RAL 9005 Black, IP54, IR3)' },
   });
   const podMat = new THREE.MeshStandardMaterial({
-    color: 0x1f2327,
-    roughness: 0.48,
-    metalness: 0.18,
-    userData: { materialLabel: 'Signal Aspect Pod & Visor Cowl' },
+    color: 0x1a1d21,
+    roughness: 0.46,
+    metalness: 0.14,
+    userData: { materialLabel: 'SWARCO Futurit Mondial Door Rim, Hinge & Visor' },
   });
   const bracketMat = new THREE.MeshStandardMaterial({
     color: 0x626b63,
     roughness: 0.48,
     metalness: 0.36,
-    userData: { materialLabel: 'Signal Pole Mounting Bracket (Olive-Grey)' },
+    userData: { materialLabel: 'L-Shaped Two-Point Mounting Bracket (Ref. Mondial)' },
   });
 
-  // Twin bolted Ø114.3 collars + tapered mounting arms bridging pole to chamfered housing backs
-  for (const by of [headCenterY - pitch, headCenterY + pitch]) {
-    addPoleCollarMm(group, poleDiaMm, by, 44, 0, armLen + 18, bracketMat, mats.stainlessSteel, 'veh_mount');
+  // Two-point L-shaped mounting brackets near top & bottom of the stack
+  for (const by of [headBottomY + 46, headBottomY + headH - 46]) {
+    addPoleCollarMm(group, poleDiaMm, by, 44, 0, armLen + 14, bracketMat, mats.stainlessSteel, 'veh_mount');
   }
 
-  // Optional pill-shaped black contrast backing board with crisp 50mm white border
-  // TPDM Vol. 4 lists no fabrication table; TPDM Vol. 2 Ch. 3 reserve widths imply ~+350mm width for Ø200
-  // (1.65m w/ board vs 1.30m w/o) and 50mm white border matches UK TSRGD (45–55mm) convention.
+  // Optional pill-shaped black contrast backing board seated behind the front door lip (clears ped head & zero rear z-fighting)
   if (showBackingBoard) {
     const sidePad = is300 ? 185 : 175;
     const topBotPad = is300 ? 210 : 195;
     const bbW = headW + sidePad * 2;
     const bbH = headH + topBotPad * 2;
     const borderW = 50;
-    const bbZ = headBackZ + headD - 42;
+    const bbZ = headBackZ + headD - 20;
 
     const makePillPath = (wMm, hMm, isHole = false) => {
       const r = mm(Math.min(wMm, hMm) / 2);
@@ -360,24 +375,23 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
     });
   }
 
-  // 3 individual square-fronted chamfered modular aspect housings with tight maintenance gaps
+  // 3 modular SWARCO Futurit Mondial aspect housings with 2mm hairline maintenance seams
   const headGroup = new THREE.Group();
   headGroup.position.set(0, mm(headCenterY), 0);
-  const modTotalH = headW; // 1:1 square front aspect housing
   const modBodyH = modTotalH - modBevel * 2;
   const modGeo = createChamferedHousingGeo(headW - modBevel * 2, Math.max(rearW - modBevel * 2, 40), headD, modBodyH, is300 ? 8 : 6, modBevel);
 
-  // Recessed inter-module mounting/cable connector necks bridging the tight maintenance gaps
+  // Recessed inter-module mounting/cable connector necks bridging the 2mm seams
   for (const gy of [pitch / 2, -pitch / 2]) {
     createCylMm(headGroup, is300 ? 28 : 24, is300 ? 28 : 24, modGap + modBevel * 2 + 8, podMat, {
       y: mm(gy),
-      z: mm(headBackZ + headD * 0.42),
+      z: mm(headBackZ + headD * 0.5),
       name: 'veh_module_connector',
       label: 'Inter-Module Cable / Hinge Spigot',
     }, 20);
   }
 
-  // 3 circular cylindrical aspect pods (Red top, Amber middle, Green bottom) + thick TOP visors
+  // 3 circular cylindrical aspect pods (Red top, Amber middle, Green bottom) + Mondial hinge/latch + TOP visors
   const lensSpecs = [
     { key: 'red', y: pitch, hex: '#ff2b1c', dim: '#4d100e', emissive: 0xff2b1c, label: `Red Aspect (Ø${lensDiaMm} mm)` },
     { key: 'amber', y: 0, hex: '#ffad00', dim: '#523508', emissive: 0xffaa00, label: `Amber Aspect (Ø${lensDiaMm} mm)` },
@@ -388,9 +402,10 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
       y: mm(sp.y),
       z: mm(headBackZ),
       name: `veh_signal_housing_${sp.key}`,
-      label: `${sp.key.toUpperCase()} Aspect Module Housing (Chamfered, Ø${lensDiaMm} mm)`,
+      label: `${sp.key.toUpperCase()} Mondial Module (Ø${lensDiaMm} mm)`,
       dimsMm: `${headW} × ${headD} × ${modTotalH} mm`,
     });
+    addMondialDoorHardwareMm(headGroup, headW, modTotalH, headFrontZ, sp.y, podMat, `veh_${sp.key}`);
 
     const isLit = phase === sp.key;
     // Slight forward cylindrical pod shoulder
@@ -427,45 +442,46 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
   return { headW, headH, headD, headTopY: headBottomY + headH };
 }
 
-// Sculpted 2-aspect pedestrian signal head (chamfered rear body, ROUND Ø200 Red/Green Man lenses, TOP visors)
+// Sculpted 2-aspect pedestrian signal head — SWARCO Futurit Mondial 2-aspect (280/531/160 mm, Ø200 lens)
 function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedSide, mats) {
-  const dir = pedSide === 'left' ? -1 : 1; // right (+X) default per CEDD Object Sheet
+  const dir = pedSide === 'left' ? -1 : 1; // right (+X) default
   const ry = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
   const poleR = poleDiaMm / 2;
   const armLen = 88;
-  const lensDia = 190;
+  const lensDia = 200;
   const pedGap = 2;
   const pedBevel = 3;
-  const pedW = 244;
-  const rearW = 104;
-  const pedPitch = pedW + pedGap;
-  const pedH = pedPitch + pedW;
-  const pedD = 185;
+  const pedW = 280;
+  const rearW = 248;
+  const pedModTotalH = 264.5; // 2×264.5 + 2 = 531mm exact Mondial 2-aspect height
+  const pedPitch = pedModTotalH + pedGap;
+  const pedH = 531;
+  const pedD = 160;
   const visorD = 155;
 
   const housingMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2e33,
-    roughness: 0.52,
-    metalness: 0.22,
-    userData: { materialLabel: 'Chamfered Pedestrian Signal Housing (Matte Black)' },
+    color: 0x22262a,
+    roughness: 0.48,
+    metalness: 0.14,
+    userData: { materialLabel: 'UV-Stabilized Polycarbonate (RAL 9005 Black, IP54, IR3)' },
   });
   const podMat = new THREE.MeshStandardMaterial({
-    color: 0x1f2327,
-    roughness: 0.48,
-    metalness: 0.18,
-    userData: { materialLabel: 'Pedestrian Aspect Pod & Visor Hood' },
+    color: 0x1a1d21,
+    roughness: 0.46,
+    metalness: 0.14,
+    userData: { materialLabel: 'SWARCO Futurit Mondial Door Rim, Hinge & Visor' },
   });
   const bracketMat = new THREE.MeshStandardMaterial({
     color: 0x626b63,
     roughness: 0.48,
     metalness: 0.36,
-    userData: { materialLabel: 'Signal Pole Mounting Bracket (Olive-Grey)' },
+    userData: { materialLabel: 'L-Shaped Two-Point Mounting Bracket (Ref. Mondial)' },
   });
 
-  // Twin bolted Ø114.3 collars + tapered side brackets connecting pole cleanly behind each pedestrian module
+  // Two-point L-shaped mounting brackets near top & bottom of pedestrian head
   const pedCenterY = pedBottomY + pedH / 2;
-  for (const by of [pedCenterY - pedPitch / 2, pedCenterY + pedPitch / 2]) {
-    addPoleCollarMm(group, poleDiaMm, by, 40, ry, armLen + 18, bracketMat, mats.stainlessSteel, 'ped_mount');
+  for (const by of [pedBottomY + 46, pedBottomY + pedH - 46]) {
+    addPoleCollarMm(group, poleDiaMm, by, 40, ry, armLen + 14, bracketMat, mats.stainlessSteel, 'ped_mount');
   }
 
   const pedGroup = new THREE.Group();
@@ -474,14 +490,12 @@ function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedS
   const headBackZ = poleR + armLen;
   const headFrontZ = headBackZ + pedD;
 
-  // 2 individual square-fronted chamfered modular pedestrian aspect housings with tight maintenance gap
-  const pedModTotalH = pedW; // 1:1 square front aspect housing
+  // 2 modular SWARCO Futurit Mondial pedestrian aspect housings with 2mm hairline seam
   const pedModBodyH = pedModTotalH - pedBevel * 2;
   const pedModGeo = createChamferedHousingGeo(pedW - pedBevel * 2, Math.max(rearW - pedBevel * 2, 40), pedD, pedModBodyH, 6, pedBevel);
 
-  // Recessed inter-module mounting/cable connector neck bridging the tight maintenance gap
   createCylMm(pedGroup, 22, 22, pedGap + pedBevel * 2 + 8, podMat, {
-    z: mm(headBackZ + pedD * 0.42),
+    z: mm(headBackZ + pedD * 0.5),
     name: 'ped_module_connector',
     label: 'Inter-Module Cable / Hinge Spigot',
   }, 20);
@@ -491,9 +505,10 @@ function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedS
       y: mm(yOff),
       z: mm(headBackZ),
       name: `ped_signal_housing_${key}`,
-      label: `${isGreen ? 'Green' : 'Red'} Man Module Housing (Chamfered)`,
+      label: `${isGreen ? 'Green' : 'Red'} Man Mondial Module (Ø${lensDia} mm)`,
       dimsMm: `${pedW} × ${pedD} × ${pedModTotalH} mm`,
     });
+    addMondialDoorHardwareMm(pedGroup, pedW, pedModTotalH, headFrontZ, yOff, podMat, `ped_${key}`);
 
     const isLit = pedPhase === key;
     // Cylindrical pod shoulder
@@ -736,12 +751,12 @@ export const TRAFFIC_LIGHT_MODELS = [
     title: 'Vehicular Traffic Light',
     category: 'Traffic Lights',
     pdfUrl: 'https://www.td.gov.hk/en/transport_in_hong_kong/traffic_light/index.html',
-    description: 'Standard Hong Kong vehicular traffic light pole (non-HyD drawing, TPDM Vol. 4 nominal dimensions): Ø114.3mm (100mm NB) olive-grey G.I. pole with sculpted chamfered 3-aspect vehicular signal head (Ø200 / Ø300mm), circular Fresnel LED lenses, thick-walled top cutaway visors, tapered bolted brackets, optional contrast backing board, and 500×500×600 Grade 20/20 foundation.',
+    description: 'Standard Hong Kong vehicular traffic light pole (SWARCO Futurit Mondial housing, Ø200/Ø300mm aspects): Ø114.3mm (100mm NB) olive-grey G.I. pole with modular UV-stabilized polycarbonate housings (280×811×160mm for Ø200; 360×1081×217mm for Ø300), right-side hinge pins & bottom-left latch knobs, circular Fresnel LED lenses, top cutaway visors, two-point L-brackets, optional pill backing board, and 500×500×600 Grade 20/20 foundation.',
     specs: {
-      steel: 'Ø114.3mm (100mm NB) G.I. Signal Pole + Tapered Brackets & M10 S.S. Clamp Bolts',
+      steel: 'Ø114.3mm (100mm NB) G.I. Signal Pole + L-Brackets (105/183/240mm ref.) & M10 S.S. Bolts',
       concrete: 'Grade 20/20 Concrete Foundation (500×500×600mm, Ref. H 2146 / EM(A1)-15348)',
-      finish: 'Traffic Signal Olive-Grey Pole; Matte Black Chamfered Housing & Thick-Walled Visors',
-      notes: 'Typical HK dimensions per TPDM Vol. 4 (Ø200/Ø300mm aspects). Backing board (630×1200mm for Ø200; 762×1522mm for Ø300) has no fabrication table in TPDM Vol. 4 — sized from TPDM Vol. 2 Ch. 3 central reserve allowances (1.65m vs 1.30m for Ø200; 1.95m vs 1.40m for Ø300) with a nominal 50mm white border (UK TSRGD / BS 505: 45–55mm).',
+      finish: 'Olive-Grey Pole; SWARCO Futurit Mondial Polycarbonate (RAL 9005, IP54 EN 60529, IR3, EN 12368, Class II)',
+      notes: 'Housing per SWARCO Futurit Mondial datasheet (280/811/160mm w/ Ø200 HK aspect; 360/1081/217mm for Ø300). Backing board (630×1200mm for Ø200; 730×1501mm for Ø300) has no fabrication table in TPDM Vol. 4 — sized from TPDM Vol. 2 Ch. 3 central reserve allowances (1.65m vs 1.30m for Ø200; 1.95m vs 1.40m for Ø300) with a nominal 50mm white border (UK TSRGD / BS 505: 45–55mm).',
     },
     params: [
       { key: 'poleHeight', label: 'Pole Height Above Ground', type: 'range', min: 3200, max: 4200, step: 100, default: 3600, unit: 'mm' },
@@ -774,7 +789,7 @@ export const TRAFFIC_LIGHT_MODELS = [
       const poleDia = 114.3;
       const poleH = Number(params.poleHeight) || 3600;
       const lensDia = Number(params.lensDia) || 200;
-      const headH = lensDia === 300 ? 1072 : 784;
+      const headH = lensDia === 300 ? 1081 : 811;
       const headBotY = poleH - 120 - headH;
 
       addSignalPole(group, poleDia, poleH, mats);
@@ -794,12 +809,12 @@ export const TRAFFIC_LIGHT_MODELS = [
     title: 'Vehicular & Pedestrian Traffic Light',
     category: 'Traffic Lights',
     pdfUrl: 'https://www.td.gov.hk/en/transport_in_hong_kong/traffic_light/index.html',
-    description: 'Standard Hong Kong combined vehicular and pedestrian traffic light pole (non-HyD drawing, TPDM Vol. 4 / eATS guidelines): Ø114.3mm (100mm NB) pole with chamfered 3-aspect vehicular head (+Z), perpendicular 2-aspect circular Red/Green Man pedestrian head (±X), 1950mm louvered eATS audible speaker unit, and 1050mm yellow contactless touch-sensor unit with tactile layout map & vibrating cone.',
+    description: 'Standard Hong Kong combined vehicular and pedestrian traffic light pole (SWARCO Futurit Mondial housings, TS 234 Red/Green Man, eATS guidelines): Ø114.3mm (100mm NB) pole with 3-aspect vehicular head (280×811×160mm for Ø200; 360×1081×217mm for Ø300), perpendicular 2-aspect pedestrian head (280×531×160mm, Ø200 TS 234 lenses), 1950mm louvered eATS audible speaker, and 1050mm yellow contactless touch sensor.',
     specs: {
-      steel: 'Ø114.3mm (100mm NB) G.I. Signal Pole + Tapered Bolted Brackets per Head',
+      steel: 'Ø114.3mm (100mm NB) G.I. Signal Pole + L-Brackets (105/183/240mm ref.) & M10 S.S. Bolts',
       concrete: 'Grade 20/20 Concrete Foundation (500×500×600mm, Ref. H 2146 / EM(A1)-15348)',
-      finish: 'Olive-Grey Pole; Matte Black Chamfered Housings; Dark Grey Speaker; BS 381C Yellow eATS Unit',
-      notes: 'Speaker mounted at 1.85–2.0m (1950mm shown); touch sensor at 0.9–1.2m (1050mm shown) per TD eATS guidelines. Backing board (630×1200mm for Ø200; 762×1522mm for Ø300) sized from TPDM Vol. 2 Ch. 3 central reserve allowances (1.65m vs 1.30m for Ø200; 1.95m vs 1.40m for Ø300) with a nominal 50mm white border (UK TSRGD / BS 505: 45–55mm).',
+      finish: 'Olive-Grey Pole; SWARCO Futurit Mondial Polycarbonate (RAL 9005, IP54, IR3, EN 12368, Class II); Yellow eATS Unit',
+      notes: 'Housings per SWARCO Futurit Mondial datasheet (280/811/160 & 280/531/160 w/ Ø200 HK aspect; 360/1081/217 for Ø300). Speaker at 1.85–2.0m (1950mm shown); touch sensor at 0.9–1.2m (1050mm shown) per TD eATS guidelines. Backing board (630×1200mm for Ø200; 730×1501mm for Ø300) sized from TPDM Vol. 2 Ch. 3 central reserve allowances (1.65m vs 1.30m for Ø200; 1.95m vs 1.40m for Ø300) with a nominal 50mm white border (UK TSRGD / BS 505: 45–55mm).',
     },
     params: [
       { key: 'poleHeight', label: 'Pole Height Above Ground', type: 'range', min: 3400, max: 4400, step: 100, default: 3700, unit: 'mm' },
@@ -853,7 +868,7 @@ export const TRAFFIC_LIGHT_MODELS = [
       const poleDia = 114.3;
       const poleH = Number(params.poleHeight) || 3700;
       const lensDia = Number(params.lensDia) || 200;
-      const headH = lensDia === 300 ? 1072 : 784;
+      const headH = lensDia === 300 ? 1081 : 811;
       const vehBotY = poleH - 120 - headH;
       const pedBotY = Math.max(2050, vehBotY - 360);
 
