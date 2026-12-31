@@ -632,10 +632,10 @@ export const BOLLARD_MODELS = [
     title: 'Non-Illuminated Retro-Reflective Traffic Bollard',
     category: 'Bollards & Roadside Markers',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/hyd_standard_drawings/doc/section_2/pdf/h2312.pdf',
-    description: 'Flexible one-piece moulded traffic island bollard covering H 2312 NRTB (former HLDSDGE06-CL0047A/48, rounded paddle silhouette) and H 2313 O-NRTB (former CL0058/59, convex hexagonal 6-panel 360° body), mounted on a tapered Grade 20/20 concrete plinth with 4 × 160×160×120 mm pads.',
+    description: 'Flexible one-piece moulded traffic island bollard covering H 2312 NRTB (former HLDSDGE06-CL0047A/48, rounded paddle silhouette) and H 2313 O-NRTB (former CL0058/59, convex hexagonal 6-panel 360° body), mounted on a rectangular Grade 20/20 concrete plinth with 4 × 160×160×120 mm pads.',
     specs: {
       steel: '4 × M10 S.S. Rag Bolts & Nuts (BS 6105 Grade A4, Property Class 80) · 230×280 mm spacing',
-      concrete: 'Grade 20/20 tapered plinth (400×350 → 360×310 mm, 75 mm proud, 180 mm buried) + 4 × 160×160×120 mm pads + cement grout',
+      concrete: 'Grade 20/20 rectangular plinth (350×400×255 mm, 75 mm proud, 180 mm buried) + 4 × 160×160×120 mm pads + cement grout',
       finish: 'BS EN 12899-1 Class R3B-UK Fluorescent Yellow (front/rear ≥150,000 mm²; side ≥20,000 mm² NRTB / ≥40,000 mm² O-NRTB)',
       notes: 'H 2314: Min. 900 mm H above ground; top of Ø300 mm roundel (700 cm²) ≤70 mm below top extremity; black or grey body (ref. TMP Evo-MAX 450×200×925 mm / Evo-N 370×90×925 mm).',
     },
@@ -696,8 +696,8 @@ export const BOLLARD_MODELS = [
       const groutMat = mats.mortarBed || mats.concreteExposed;
 
       // 1. Concrete Plinth Assembly per H 2312 / H 2313 Section A-A & Complete Assembly of the Plinth
-      // Final island level = y = 0; plinth protrudes +75 mm above island, buried 180 mm below (-180..+75)
-      // Bottom 350 (X) × 400 (Z) tapering gently to 310 (X) × 360 (Z) at top
+      // Final island level = y = 0; rectangular plinth protrudes +75 mm above island, buried 180 mm below (-180..+75)
+      // 350 (X) × 400 (Z) × 255 mm H
       const makeFrustumRect = (wBot, dBot, wTop, dTop, yBot, yTop) => {
         const hwB = mm(wBot / 2);
         const hdB = mm(dBot / 2);
@@ -731,12 +731,12 @@ export const BOLLARD_MODELS = [
         return g;
       };
 
-      const plinthGeo = makeFrustumRect(350, 400, 310, 360, -180, 75);
-      addMesh(group, plinthGeo, mats.concreteExposed, {
+      createBoxMm(group, 350, 255, 400, mats.concreteExposed, {
+        y: mm(-52.5),
         isFooting: true,
         name: 'island_plinth',
-        label: 'Grade 20/20 Tapered Concrete Plinth (H 2312/13)',
-        dimsMm: '400×350 (bot) → 360×310 (top) × 255 mm (75 proud)',
+        label: 'Grade 20/20 Rectangular Concrete Plinth (H 2312/13)',
+        dimsMm: '350 × 400 × 255 mm (75 proud, 180 buried)',
         materialName: 'Grade 20/20 Concrete',
       });
 
