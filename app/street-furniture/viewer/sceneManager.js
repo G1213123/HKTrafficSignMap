@@ -60,6 +60,15 @@ export class HyDSceneManager {
     this.activeModelHasOwnPavement = false;
     this.concreteOpacityPct = 100;
 
+    // Interactive 3D Measure Tool (mirroring /map MeasureTool in mm / m² / °)
+    this.isMeasuring = false;
+    this.measurePoints = [];
+    this.measureHoverPoint = null;
+    this.measureGroup = new THREE.Group();
+    this.measureGroup.renderOrder = 999;
+    this.scene.add(this.measureGroup);
+    this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
     this._setupLights();
     this._setupEnvironment();
     this.setTheme(this.theme);
@@ -213,6 +222,15 @@ export class HyDSceneManager {
         this.callbacks.onHover?.(null);
         return;
       }
+      if (this.isMeasuring) {
+        dom.style.cursor = 'crosshair';
+        this.callbacks.onHover?.(null);
+        const mHit = this._raycastMeasurePoint(e.clientX, e.clientY);
+        this.measureHoverPoint = mHit;
+        this._rebuildMeasureVisuals();
+        this._emitMeasureState();
+        return;
+      }
       const res = this._raycastModel(e.clientX, e.clientY);
       if (res && res.hit.object !== this.selectedMesh) {
         dom.style.cursor = 'pointer';
@@ -233,8 +251,13 @@ export class HyDSceneManager {
     dom.addEventListener('pointerleave', () => {
       isDown = false;
       downButton = -1;
-      dom.style.cursor = 'grab';
+      dom.style.cursor = this.isMeasuring ? 'crosshair' : 'grab';
       this.callbacks.onHover?.(null);
+      if (this.isMeasuring && this.measureHoverPoint) {
+        this.measureHoverPoint = null;
+        this._rebuildMeasureVisuals();
+        this._emitMeasureState();
+      }
     });
 
     dom.addEventListener('pointerup', (e) => {
@@ -245,6 +268,16 @@ export class HyDSceneManager {
       const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (btn !== 0 || dist > 5) return; // Only left-click without drag
 
+      if (this.isMeasuring) {
+        const pt = this._raycastMeasurePoint(e.clientX, e.clientY);
+        if (pt) {
+          this.measurePoints.push(pt);
+          this._rebuildMeasureVisuals();
+          this._emitMeasureState();
+        }
+        return;
+      }
+
       const res = this._raycastModel(e.clientX, e.clientY);
       if (res) {
         this.selectMesh(res.hit.object);
@@ -253,11 +286,29 @@ export class HyDSceneManager {
       }
     });
 
+    dom.addEventListener('dblclick', (e) => {
+      if (!this.isMeasuring) return;
+      e.preventDefault();
+      // Remove duplicate final point added by the second click of dblclick
+      if (this.measurePoints.length > 2) {
+        const last = this.measurePoints[this.measurePoints.length - 1];
+        const prev = this.measurePoints[this.measurePoints.length - 2];
+        if (last.distanceTo(prev) < 0.004) {
+          this.measurePoints.pop();
+        }
+      }
+      this.setMeasuring(false);
+    });
+
     dom.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (dist > 5) {
         this.callbacks.onContextMenu?.(null);
+        return;
+      }
+      if (this.isMeasuring) {
+        this.undoMeasurePoint();
         return;
       }
       const res = this._raycastModel(e.clientX, e.clientY);
@@ -397,8 +448,222 @@ export class HyDSceneManager {
     this.renderer.render(this.scene, this.camera);
   }
 
+  _raycastMeasurePoint(clientX, clientY) {
+    const modelHit = this._raycastModel(clientX, clientY);
+    if (modelHit?.hit?.point) {
+      return modelHit.hit.point.clone();
+    }
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    if (this.roadsideGroup?.visible) {
+      const hits = this.raycaster.intersectObjects(this.roadsideGroup.children, true);
+      for (const h of hits) {
+        if (h.object?.isMesh && this._isObjectVisible(h.object)) {
+          return h.point.clone();
+        }
+      }
+    }
+    const groundHit = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(this.groundPlane, groundHit) ? groundHit : null;
+  }
+
+  _computeMeasureStats(pts) {
+    if (!pts || pts.length < 2) return null;
+    let lengthM = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      lengthM += pts[i].distanceTo(pts[i + 1]);
+    }
+    const stats = { lengthMm: lengthM * 1000, areaM2: null, angleDeg: null, deltasMm: null };
+    if (pts.length === 2) {
+      stats.deltasMm = {
+        dx: Math.abs(pts[1].x - pts[0].x) * 1000,
+        dy: Math.abs(pts[1].y - pts[0].y) * 1000,
+        dz: Math.abs(pts[1].z - pts[0].z) * 1000,
+      };
+    }
+    if (pts.length >= 3) {
+      let area = 0;
+      const v1 = new THREE.Vector3();
+      const v2 = new THREE.Vector3();
+      const cross = new THREE.Vector3();
+      for (let i = 1; i < pts.length - 1; i++) {
+        v1.subVectors(pts[i], pts[0]);
+        v2.subVectors(pts[i + 1], pts[0]);
+        cross.crossVectors(v1, v2);
+        area += cross.length() * 0.5;
+      }
+      stats.areaM2 = area;
+      if (pts.length === 3) {
+        const a = new THREE.Vector3().subVectors(pts[0], pts[1]).normalize();
+        const b = new THREE.Vector3().subVectors(pts[2], pts[1]).normalize();
+        const cos = Math.max(-1, Math.min(1, a.dot(b)));
+        stats.angleDeg = (Math.acos(cos) * 180) / Math.PI;
+      }
+    }
+    return stats;
+  }
+
+  _getMeasurePreviewPoints() {
+    if (!this.isMeasuring || !this.measureHoverPoint || this.measurePoints.length === 0) {
+      return [...this.measurePoints];
+    }
+    const last = this.measurePoints[this.measurePoints.length - 1];
+    if (last.distanceTo(this.measureHoverPoint) < 0.004) {
+      return [...this.measurePoints];
+    }
+    return [...this.measurePoints, this.measureHoverPoint];
+  }
+
+  _emitMeasureState() {
+    const previewPts = this._getMeasurePreviewPoints();
+    this.callbacks.onMeasureChange?.({
+      active: this.isMeasuring,
+      count: this.measurePoints.length,
+      stats: this._computeMeasureStats(previewPts),
+    });
+  }
+
+  _clearMeasureGroup() {
+    while (this.measureGroup.children.length > 0) {
+      const child = this.measureGroup.children[0];
+      this.measureGroup.remove(child);
+      child.geometry?.dispose?.();
+      if (Array.isArray(child.material)) child.material.forEach((m) => m?.dispose?.());
+      else child.material?.dispose?.();
+    }
+  }
+
+  _rebuildMeasureVisuals() {
+    this._clearMeasureGroup();
+    const drawPts = this._getMeasurePreviewPoints();
+    if (drawPts.length === 0 && !(this.isMeasuring && this.measureHoverPoint)) return;
+
+    let maxDim = 1.5;
+    if (this.activeModelGroup) {
+      const box = new THREE.Box3().setFromObject(this.activeModelGroup);
+      const sz = new THREE.Vector3();
+      box.getSize(sz);
+      maxDim = Math.max(sz.x, sz.y, sz.z, 0.5);
+    }
+    const markerR = Math.max(0.005, Math.min(0.022, maxDim * 0.0075));
+    const accentHex = this.theme === 'dark' ? 0x38bdf8 : 0x0284c7;
+
+    // Placed point markers (white core + crisp colored ring, always rendered on top)
+    const dotGeo = new THREE.SphereGeometry(markerR, 14, 14);
+    const ringGeo = new THREE.SphereGeometry(markerR * 1.45, 14, 14);
+    for (const p of this.measurePoints) {
+      const ringMat = new THREE.MeshBasicMaterial({ color: accentHex, depthTest: false, transparent: true, opacity: 0.95 });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.copy(p);
+      ring.renderOrder = 1000;
+      this.measureGroup.add(ring);
+
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false });
+      const dot = new THREE.Mesh(dotGeo, dotMat);
+      dot.position.copy(p);
+      dot.renderOrder = 1001;
+      this.measureGroup.add(dot);
+    }
+
+    // Live cursor snap preview dot
+    if (this.isMeasuring && this.measureHoverPoint) {
+      const hovMat = new THREE.MeshBasicMaterial({ color: accentHex, depthTest: false, transparent: true, opacity: 0.65 });
+      const hov = new THREE.Mesh(dotGeo, hovMat);
+      hov.position.copy(this.measureHoverPoint);
+      hov.renderOrder = 1002;
+      this.measureGroup.add(hov);
+    }
+
+    // Dashed polyline connecting points
+    if (drawPts.length >= 2) {
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(drawPts);
+      const lineMat = new THREE.LineDashedMaterial({
+        color: accentHex,
+        dashSize: Math.max(0.02, maxDim * 0.015),
+        gapSize: Math.max(0.012, maxDim * 0.01),
+        depthTest: false,
+      });
+      const line = new THREE.Line(lineGeo, lineMat);
+      line.computeLineDistances();
+      line.renderOrder = 999;
+      this.measureGroup.add(line);
+    }
+
+    // Closing dashed line + translucent polygon fill for 3+ points (matches /map MeasureTool)
+    if (drawPts.length >= 3) {
+      const closeGeo = new THREE.BufferGeometry().setFromPoints([drawPts[drawPts.length - 1], drawPts[0]]);
+      const closeMat = new THREE.LineDashedMaterial({
+        color: accentHex,
+        dashSize: Math.max(0.02, maxDim * 0.015),
+        gapSize: Math.max(0.012, maxDim * 0.01),
+        depthTest: false,
+        transparent: true,
+        opacity: 0.75,
+      });
+      const closeLine = new THREE.Line(closeGeo, closeMat);
+      closeLine.computeLineDistances();
+      closeLine.renderOrder = 999;
+      this.measureGroup.add(closeLine);
+
+      const verts = [];
+      for (let i = 1; i < drawPts.length - 1; i++) {
+        verts.push(
+          drawPts[0].x, drawPts[0].y, drawPts[0].z,
+          drawPts[i].x, drawPts[i].y, drawPts[i].z,
+          drawPts[i + 1].x, drawPts[i + 1].y, drawPts[i + 1].z
+        );
+      }
+      const polyGeo = new THREE.BufferGeometry();
+      polyGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      const polyMat = new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const poly = new THREE.Mesh(polyGeo, polyMat);
+      poly.renderOrder = 998;
+      this.measureGroup.add(poly);
+    }
+  }
+
+  setMeasuring(enabled) {
+    this.isMeasuring = Boolean(enabled);
+    if (this.isMeasuring) {
+      this.clearSelection();
+      this.callbacks.onHover?.(null);
+      this.callbacks.onContextMenu?.(null);
+      this.renderer.domElement.style.cursor = 'crosshair';
+    } else {
+      this.measureHoverPoint = null;
+      this.renderer.domElement.style.cursor = 'grab';
+    }
+    this._rebuildMeasureVisuals();
+    this._emitMeasureState();
+  }
+
+  undoMeasurePoint() {
+    if (this.measurePoints.length === 0) return;
+    this.measurePoints.pop();
+    this._rebuildMeasureVisuals();
+    this._emitMeasureState();
+  }
+
+  clearMeasure() {
+    this.measurePoints = [];
+    this.measureHoverPoint = null;
+    this._clearMeasureGroup();
+    this._emitMeasureState();
+  }
+
   setModel(modelDef, params, refitCamera = false) {
     this.clearSelection();
+    this.clearMeasure();
     this.hiddenMeshes.clear();
     this.callbacks.onHiddenCountChange?.(0);
     this.callbacks.onContextMenu?.(null);
@@ -508,6 +773,9 @@ export class HyDSceneManager {
       this.bboxHelper.material.color.setHex(isDark ? 0x38bdf8 : 0x0178f7);
     }
     this.scene.environmentIntensity = isDark ? 0.65 : 0.78;
+    if (this.measurePoints.length > 0 || this.measureHoverPoint) {
+      this._rebuildMeasureVisuals();
+    }
   }
 
   applyVisibilityFlags() {

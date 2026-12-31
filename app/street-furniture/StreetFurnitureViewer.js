@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { Ruler, Trash2 } from 'lucide-react';
 import { useI18n } from '../components/I18nProvider';
 import { HYD_MODELS } from './models/catalogModels.js';
 import { HyDSceneManager } from './viewer/sceneManager.js';
@@ -55,6 +56,8 @@ export default function StreetFurnitureViewer() {
   const [roadsideVisible, setRoadsideVisible] = useState(false);
   const [bboxVisible, setBboxVisible] = useState(false);
   const [wireframe, setWireframe] = useState(false);
+  const [isMeasuring, setIsMeasuring] = useState(false);
+  const [measureState, setMeasureState] = useState({ count: 0, stats: null });
   const [concreteOpacity, setConcreteOpacity] = useState(
     () => DEFAULT_CONCRETE_OPACITY_BY_MODEL[initialModelId] ?? 100
   );
@@ -163,6 +166,10 @@ export default function StreetFurnitureViewer() {
       onHiddenCountChange(count) {
         setHiddenCount(count);
       },
+      onMeasureChange({ active, count, stats }) {
+        setIsMeasuring(Boolean(active));
+        setMeasureState({ count: count || 0, stats: stats || null });
+      },
     });
 
     sceneMgrRef.current = mgr;
@@ -197,6 +204,7 @@ export default function StreetFurnitureViewer() {
     };
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
+        mgr.setMeasuring(false);
         mgr.clearSelection();
         contextOpenRef.current = false;
         setContextMenu(null);
@@ -621,6 +629,32 @@ export default function StreetFurnitureViewer() {
               >
                 Wire
               </button>
+              <button
+                className={`sf-vp-btn sf-vp-btn-icon${isMeasuring ? ' active' : ''}`}
+                type="button"
+                title="Measure Tool (Click points, right-click undo, double-click finish)"
+                aria-label="Measure Tool"
+                aria-pressed={isMeasuring}
+                onClick={() => {
+                  const next = !isMeasuring;
+                  setIsMeasuring(next);
+                  sceneMgrRef.current?.setMeasuring(next);
+                }}
+              >
+                <Ruler size={13} />
+                <span>Measure</span>
+              </button>
+              {(measureState.count > 0 || isMeasuring) && (
+                <button
+                  className="sf-vp-btn sf-vp-btn-icon"
+                  type="button"
+                  title="Clear Measurement"
+                  aria-label="Clear Measurement"
+                  onClick={() => sceneMgrRef.current?.clearMeasure()}
+                >
+                  <Trash2 size={13} />
+                </button>
+              )}
               {hiddenCount > 0 && (
                 <button
                   className="sf-vp-btn has-hidden"
@@ -653,6 +687,84 @@ export default function StreetFurnitureViewer() {
               </label>
             </div>
           </div>
+
+          {/* Floating 3D Measure Readout Card (similar to /map MeasureTool, in mm / m² / °) */}
+          {(isMeasuring || measureState.count > 0) && (
+            <div
+              className="sf-measure-card"
+              role="status"
+              aria-live="polite"
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="sf-measure-head">
+                <span className="sf-measure-title">
+                  <Ruler size={13} />
+                  <span>{isMeasuring ? 'Measuring' : 'Measurement'}</span>
+                </span>
+                {measureState.count > 0 && (
+                  <button
+                    type="button"
+                    className="sf-measure-clear"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sceneMgrRef.current?.clearMeasure();
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              {measureState.stats ? (
+                <div className="sf-measure-grid">
+                  <span className="sf-measure-k">Length</span>
+                  <span className="sf-measure-v">
+                    {`${Math.round(measureState.stats.lengthMm)} mm`}
+                    {measureState.stats.lengthMm >= 1000
+                      ? ` (${(measureState.stats.lengthMm / 1000).toFixed(2)} m)`
+                      : ''}
+                  </span>
+                  {measureState.stats.deltasMm && (
+                    <>
+                      <span className="sf-measure-k">ΔX / ΔY / ΔZ</span>
+                      <span className="sf-measure-v">
+                        {`${Math.round(measureState.stats.deltasMm.dx)} / ${Math.round(measureState.stats.deltasMm.dy)} / ${Math.round(measureState.stats.deltasMm.dz)} mm`}
+                      </span>
+                    </>
+                  )}
+                  {measureState.stats.areaM2 != null && (
+                    <>
+                      <span className="sf-measure-k">Area</span>
+                      <span className="sf-measure-v">
+                        {measureState.stats.areaM2 >= 0.01
+                          ? `${measureState.stats.areaM2.toFixed(3)} m²`
+                          : `${Math.round(measureState.stats.areaM2 * 1e6)} mm²`}
+                      </span>
+                    </>
+                  )}
+                  {measureState.stats.angleDeg != null && (
+                    <>
+                      <span className="sf-measure-k">Angle</span>
+                      <span className="sf-measure-v">{`${measureState.stats.angleDeg.toFixed(1)}°`}</span>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="sf-measure-hint">
+                  {measureState.count === 0
+                    ? 'Click model to place start point.'
+                    : 'Click next point · Right-click undo · Dbl-click finish.'}
+                </div>
+              )}
+              {measureState.stats && isMeasuring && (
+                <div className="sf-measure-hint sf-measure-hint--compact">
+                  Right-click undo · Dbl-click finish · Esc stop
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Minimal Bottom Status Pill — no duplicated title/code */}
           <div className="sf-viewport-hud">
