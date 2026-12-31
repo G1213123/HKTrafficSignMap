@@ -285,36 +285,55 @@ function addGmsLBracketMm(parent, poleDiaMm, mountSurfaceY, isTop, ry, headBackZ
     dimsMm: `${armW} × ${vertLegH} × ${plateT} mm`,
   });
 
-  // 5. Twin stainless-steel strap bands wrapping tightly around the pole AND outside the vertical leg
+  // 5. Twin stainless-steel strap bands: smooth tensioned Band-It curve wrapping tangentially around pole & vertical leg
   const bandT = 2.5;
   const bandH = 12;
   const halfLeg = armW / 2;
-  const zLegInner = Math.sqrt(Math.max(0, r * r - halfLeg * halfLeg));
-  const aLeft = Math.atan2(zLegInner, -halfLeg); // angle in XY where +Y maps to +Z after rotateX(+PI/2)
-  const aRight = Math.atan2(zLegInner, halfLeg);
+  const cornerR = 3.5;
+
+  // Build smooth closed convex strap curve (offset = 0 inner, offset = bandT outer)
+  const sampleTensionedStrapPts = (offsetMm) => {
+    const rad = r + offsetMm;
+    const rc = cornerR + offsetMm;
+    const cY = r + plateT - cornerR; // center Y of the 2 rounded front corners
+    const cX = halfLeg - cornerR;    // center ±X of the 2 rounded front corners
+    const d = Math.hypot(cX, cY);
+    const phi = Math.atan2(cY, cX);
+    // Exact external tangent angle between corner circle (cX, cY, rc) and pole circle (0, 0, rad)
+    const cosT = Math.max(-1, Math.min(1, (rad - rc) / d));
+    const beta = Math.acos(cosT);
+    const tanAngRight = phi - beta;           // right-side tangent angle (measured from +X toward +Z)
+    const tanAngLeft = Math.PI - tanAngRight; // symmetric left-side tangent angle
+
+    const pts = [];
+    // Front-right rounded corner: from top (+PI/2) down to right tangent angle
+    for (let i = 0; i <= 6; i++) {
+      const a = Math.PI / 2 - ((Math.PI / 2 - tanAngRight) * i) / 6;
+      pts.push([mm(cX + rc * Math.cos(a)), mm(cY + rc * Math.sin(a))]);
+    }
+    // Right tangent straight onto pole -> smooth arc around back/sides -> left tangent
+    const endArc = tanAngLeft - Math.PI * 2;
+    const arcSteps = 40;
+    for (let i = 0; i <= arcSteps; i++) {
+      const a = tanAngRight + ((endArc - tanAngRight) * i) / arcSteps;
+      pts.push([mm(rad * Math.cos(a)), mm(rad * Math.sin(a))]);
+    }
+    // Front-left rounded corner: from left tangent angle up to top (+PI/2)
+    for (let i = 0; i <= 6; i++) {
+      const a = tanAngLeft - ((tanAngLeft - Math.PI / 2) * i) / 6;
+      pts.push([mm(-cX + rc * Math.cos(a)), mm(cY + rc * Math.sin(a))]);
+    }
+    return pts;
+  };
 
   const makeBandShape = () => {
-    const legOut = mm(r + plateT);
-    const legBandOut = mm(r + plateT + bandT);
-    const halfLegBand = mm(halfLeg + bandT);
-    const rOut = mm(r + bandT);
+    const outerPts = sampleTensionedStrapPts(bandT);
+    const innerPts = sampleTensionedStrapPts(0).reverse(); // opposite winding for clean hole
     const s = new THREE.Shape();
-    // Outer contour: start at front-right corner over vertical leg, go CCW around back of pole to front-left
-    s.moveTo(mm(halfLeg), legBandOut);
-    s.lineTo(halfLegBand, legBandOut);
-    s.lineTo(halfLegBand, mm(zLegInner));
-    s.absarc(0, 0, rOut, aRight, aLeft - Math.PI * 2, true);
-    s.lineTo(-halfLegBand, mm(zLegInner));
-    s.lineTo(-halfLegBand, legBandOut);
+    outerPts.forEach(([px, py], i) => (i === 0 ? s.moveTo(px, py) : s.lineTo(px, py)));
     s.closePath();
-
-    // Inner hole: hugs pole tightly and clears vertical leg (seated flush inside the band!)
     const h = new THREE.Path();
-    h.moveTo(mm(-halfLeg), legOut);
-    h.lineTo(mm(-halfLeg), mm(zLegInner));
-    h.absarc(0, 0, mm(r), aLeft, aRight + Math.PI * 2, false);
-    h.lineTo(mm(halfLeg), mm(zLegInner));
-    h.lineTo(mm(halfLeg), legOut);
+    innerPts.forEach(([px, py], i) => (i === 0 ? h.moveTo(px, py) : h.lineTo(px, py)));
     h.closePath();
     s.holes.push(h);
     return s;
@@ -322,7 +341,7 @@ function addGmsLBracketMm(parent, poleDiaMm, mountSurfaceY, isTop, ry, headBackZ
   const bandGeo = new THREE.ExtrudeGeometry(makeBandShape(), {
     depth: mm(bandH),
     bevelEnabled: false,
-    curveSegments: 24,
+    curveSegments: 16,
   });
   bandGeo.rotateX(Math.PI / 2);
   bandGeo.translate(0, mm(bandH / 2), 0);
