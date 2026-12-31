@@ -227,56 +227,74 @@ function addTopSignalVisorMm(parent, lensRadiusMm, depthMm, zFrontMm, mat, yMm, 
   });
 }
 
-// Bolted split-clamp collar + triangular mounting bracket bridging Ø114.3 pole cleanly into tapered housing back
-function addPoleCollarMm(parent, poleDiaMm, yMm, collarH, ry, armLenMm, mat, boltMat, namePrefix) {
+// Simple hot-dip galvanized mild steel (GMS) L-bracket connecting pole to TOP or BOTTOM of signal module stack
+// (Matches SWARCO Futurit Mondial side drawing & HK street installation with S.S. strap bands + bottom/top spigot)
+function addGmsLBracketMm(parent, poleDiaMm, mountSurfaceY, isTop, ry, headBackZ, headD, housingMat, gmsMat, boltMat, namePrefix) {
   const g = new THREE.Group();
-  g.position.y = mm(yMm);
   g.rotation.y = ry;
-  const r = poleDiaMm / 2 + 5;
-  createCylMm(g, r, r, collarH, mat, {
-    name: `${namePrefix}_collar`,
-    label: `Signal Mounting Collar (Ø${poleDiaMm} post)`,
-  }, 24);
-  // Pinch ears + M10 S.S. bolt opposite the mounting arm
-  for (const sx of [-1, 1]) {
-    createBoxMm(g, 5, collarH, 24, mat, {
-      x: mm(sx * 6.5),
-      z: mm(-(r + 10)),
-      name: `${namePrefix}_ear`,
-      label: 'Collar Pinch Ear',
-    });
-  }
-  createCylMm(g, 5, 5, 34, boltMat, {
-    z: mm(-(r + 12)),
-    rz: Math.PI / 2,
-    name: `${namePrefix}_m10_bolt`,
-    label: 'M10 A2-70 S.S. Clamp Bolt & Nut',
+  const r = poleDiaMm / 2;
+  const armW = 54;
+  const plateT = 6;
+  const vertLegH = 72;
+  const spigotH = 22;
+  const spigotZ = headBackZ + headD * 0.5;
+  const dir = isTop ? 1 : -1;
+
+  // 1. Moulded flat mounting flange + round spigot boss on the module's top or bottom face
+  createBoxMm(g, 118, 8, Math.min(headD - 24, 112), housingMat, {
+    y: mm(mountSurfaceY + dir * 4),
+    z: mm(spigotZ),
+    name: `${namePrefix}_flange`,
+    label: 'Module Mounting Flange Plate',
+  });
+  createCylMm(g, 26, 28, spigotH, housingMat, {
+    y: mm(mountSurfaceY + dir * (spigotH / 2)),
+    z: mm(spigotZ),
+    name: `${namePrefix}_spigot`,
+    label: 'Signal Head Mounting Spigot',
+  }, 20);
+
+  // 2. GMS L-bracket horizontal leg resting flush against outer end of spigot
+  const horizY = mountSurfaceY + dir * (spigotH + plateT / 2);
+  const armStartZ = r;
+  const armEndZ = spigotZ + 32;
+  const armLen = armEndZ - armStartZ;
+  createBoxMm(g, armW, plateT, armLen, gmsMat, {
+    y: mm(horizY),
+    z: mm(armStartZ + armLen / 2),
+    name: `${namePrefix}_arm`,
+    label: 'GMS L-Bracket Horizontal Arm',
+    dimsMm: `${armW} × ${Math.round(armLen)} × ${plateT} mm`,
+  });
+
+  // 3. Outer S.S. fixing bolt / washer clamping the horizontal leg into the spigot
+  createCylMm(g, 11, 11, 7, boltMat, {
+    y: mm(horizY + dir * (plateT / 2 + 3.5)),
+    z: mm(spigotZ),
+    name: `${namePrefix}_spigot_bolt`,
+    label: 'Spigot Fixing Bolt & Washer',
   }, 6);
-  for (const sx of [-1, 1]) {
-    createCylMm(g, 8.5, 8.5, 6, boltMat, {
-      x: mm(sx * 12),
-      z: mm(-(r + 12)),
-      rz: Math.PI / 2,
-      name: `${namePrefix}_m10_head`,
-      label: sx === 1 ? 'M10 S.S. Bolt Head' : 'M10 S.S. Hex Nut',
-    }, 6);
+
+  // 4. GMS L-bracket vertical leg running flush against pole (upward for top bracket, downward for bottom bracket)
+  const vertCenterY = mountSurfaceY + dir * (spigotH + plateT + vertLegH / 2 - plateT);
+  createBoxMm(g, armW, vertLegH, plateT, gmsMat, {
+    y: mm(vertCenterY),
+    z: mm(r + plateT / 2),
+    name: `${namePrefix}_vertical_leg`,
+    label: 'GMS L-Bracket Vertical Leg',
+    dimsMm: `${armW} × ${vertLegH} × ${plateT} mm`,
+  });
+
+  // 5. Twin stainless-steel strap bands wrapping the pole to hold the vertical leg
+  for (const frac of [0.28, 0.72]) {
+    const bandY = mountSurfaceY + dir * (spigotH + vertLegH * frac);
+    createCylMm(g, r + 2, r + 2, 12, boltMat, {
+      y: mm(bandY),
+      name: `${namePrefix}_band`,
+      label: 'Stainless Steel Pole Strap Band',
+    }, 24);
   }
-  if (armLenMm > 0) {
-    // Tapered triangular gusset bracket arm matching CEDD PLAN silhouette
-    const aShape = new THREE.Shape();
-    aShape.moveTo(-mm(26), 0);
-    aShape.lineTo(mm(26), 0);
-    aShape.lineTo(mm(44), mm(armLenMm));
-    aShape.lineTo(-mm(44), mm(armLenMm));
-    aShape.closePath();
-    const aGeo = new THREE.ExtrudeGeometry(aShape, { depth: mm(Math.min(44, collarH)), bevelEnabled: false });
-    aGeo.rotateX(Math.PI / 2);
-    aGeo.translate(0, mm(Math.min(44, collarH) / 2), mm(r - 6));
-    addMesh(g, aGeo, mat, {
-      name: `${namePrefix}_arm`,
-      label: 'Tapered Mounting Bracket Arm',
-    });
-  }
+
   parent.add(g);
 }
 
@@ -317,10 +335,9 @@ function addVehicularSignalHead(group, poleDiaMm, headBottomY, lensDiaMm, phase,
     userData: { materialLabel: 'L-Shaped Two-Point Mounting Bracket (Ref. Mondial)' },
   });
 
-  // Two-point L-shaped mounting brackets near top & bottom of the stack
-  for (const by of [headBottomY + 46, headBottomY + headH - 46]) {
-    addPoleCollarMm(group, poleDiaMm, by, 44, 0, armLen + 14, bracketMat, mats.stainlessSteel, 'veh_mount');
-  }
+  // Two-point GMS L-shaped mounting brackets connected to the TOP and BOTTOM faces of the signal head stack
+  addGmsLBracketMm(group, poleDiaMm, headBottomY, false, 0, headBackZ, headD, podMat, mats.galvanizedSteel, mats.stainlessSteel, 'veh_mount_bot');
+  addGmsLBracketMm(group, poleDiaMm, headBottomY + headH, true, 0, headBackZ, headD, podMat, mats.galvanizedSteel, mats.stainlessSteel, 'veh_mount_top');
 
   // Optional pill-shaped black contrast backing board seated behind the front door lip (clears ped head & zero rear z-fighting)
   if (showBackingBoard) {
@@ -478,17 +495,16 @@ function addPedestrianHeadAndButton(group, poleDiaMm, pedBottomY, pedPhase, pedS
     userData: { materialLabel: 'L-Shaped Two-Point Mounting Bracket (Ref. Mondial)' },
   });
 
-  // Two-point L-shaped mounting brackets near top & bottom of pedestrian head
+  // Two-point GMS L-shaped mounting brackets connected to the TOP and BOTTOM faces of the pedestrian head stack
   const pedCenterY = pedBottomY + pedH / 2;
-  for (const by of [pedBottomY + 46, pedBottomY + pedH - 46]) {
-    addPoleCollarMm(group, poleDiaMm, by, 40, ry, armLen + 14, bracketMat, mats.stainlessSteel, 'ped_mount');
-  }
+  const headBackZ = poleR + armLen;
+  const headFrontZ = headBackZ + pedD;
+  addGmsLBracketMm(group, poleDiaMm, pedBottomY, false, ry, headBackZ, pedD, podMat, mats.galvanizedSteel, mats.stainlessSteel, 'ped_mount_bot');
+  addGmsLBracketMm(group, poleDiaMm, pedBottomY + pedH, true, ry, headBackZ, pedD, podMat, mats.galvanizedSteel, mats.stainlessSteel, 'ped_mount_top');
 
   const pedGroup = new THREE.Group();
   pedGroup.position.set(0, mm(pedCenterY), 0);
   pedGroup.rotation.y = ry;
-  const headBackZ = poleR + armLen;
-  const headFrontZ = headBackZ + pedD;
 
   // 2 modular SWARCO Futurit Mondial pedestrian aspect housings with 2mm hairline seam
   const pedModBodyH = pedModTotalH - pedBevel * 2;
