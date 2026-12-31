@@ -416,11 +416,30 @@ export class HyDSceneManager {
     this.modelRoot.add(this.activeModelGroup);
 
     // Align optional HK Roadside context to the active furniture type:
-    // Footpath kerb front face sits at z = +0.41 m, road top at y = -0.125 m
+    // Footpath kerb front face sits at local z = +0.41 m, road top at y = -0.125 m
     if (modelDef.id === 'h2104' || modelDef.id === 'h2254') {
       const halfWidthM = (built.dimensionsMm?.width || 385) / 2000;
       this.roadsideGroup.position.set(0, 0.125, -(0.41 + halfWidthM));
       this.roadLine.position.z = Math.max(0.92, halfWidthM + 0.78);
+    } else if (modelDef.category === 'Traffic Signs & Street Name Plates') {
+      // TPDM minimum 500 mm lateral clearance from carriageway edge (kerb front face)
+      // to the nearest above-ground projection of the sign assembly (pole, panel, blade, arm, or floodlight).
+      this.activeModelGroup.updateMatrixWorld(true);
+      let maxSignZ = -Infinity;
+      const tmpBox = new THREE.Box3();
+      this.activeModelGroup.traverse((obj) => {
+        if (!obj.isMesh || obj.userData?.isFooting) return;
+        tmpBox.setFromObject(obj);
+        if (tmpBox.max.y <= 0.005) return; // Ignore buried elements below FGL
+        if (tmpBox.max.z > maxSignZ) maxSignZ = tmpBox.max.z;
+      });
+      const minClearanceM = 0.50;
+      const kerbLocalFrontZ = 0.41;
+      const requiredShiftZ = Number.isFinite(maxSignZ)
+        ? Math.max(0, maxSignZ + minClearanceM - kerbLocalFrontZ)
+        : 0;
+      this.roadsideGroup.position.set(0, 0, requiredShiftZ);
+      this.roadLine.position.z = 0.92;
     } else {
       this.roadsideGroup.position.set(0, 0, 0);
       this.roadLine.position.z = 0.92;
