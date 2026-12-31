@@ -697,40 +697,7 @@ export const BOLLARD_MODELS = [
 
       // 1. Concrete Plinth Assembly per H 2312 / H 2313 Section A-A & Complete Assembly of the Plinth
       // Final island level = y = 0; rectangular plinth protrudes +75 mm above island, buried 180 mm below (-180..+75)
-      // 350 (X) × 400 (Z) × 255 mm H
-      const makeFrustumRect = (wBot, dBot, wTop, dTop, yBot, yTop) => {
-        const hwB = mm(wBot / 2);
-        const hdB = mm(dBot / 2);
-        const hwT = mm(wTop / 2);
-        const hdT = mm(dTop / 2);
-        const y0 = mm(yBot);
-        const y1 = mm(yTop);
-        const verts = new Float32Array([
-          // Bottom
-          -hwB, y0, -hdB,  hwB, y0, -hdB,  hwB, y0,  hdB,
-          -hwB, y0, -hdB,  hwB, y0,  hdB, -hwB, y0,  hdB,
-          // Top
-          -hwT, y1,  hdT,  hwT, y1,  hdT,  hwT, y1, -hdT,
-          -hwT, y1,  hdT,  hwT, y1, -hdT, -hwT, y1, -hdT,
-          // Front (+Z)
-          -hwB, y0,  hdB,  hwB, y0,  hdB,  hwT, y1,  hdT,
-          -hwB, y0,  hdB,  hwT, y1,  hdT, -hwT, y1,  hdT,
-          // Back (-Z)
-           hwB, y0, -hdB, -hwB, y0, -hdB, -hwT, y1, -hdT,
-           hwB, y0, -hdB, -hwT, y1, -hdT,  hwT, y1, -hdT,
-          // Right (+X)
-           hwB, y0,  hdB,  hwB, y0, -hdB,  hwT, y1, -hdT,
-           hwB, y0,  hdB,  hwT, y1, -hdT,  hwT, y1,  hdT,
-          // Left (-X)
-          -hwB, y0, -hdB, -hwB, y0,  hdB, -hwT, y1,  hdT,
-          -hwB, y0, -hdB, -hwT, y1,  hdT, -hwT, y1, -hdT,
-        ]);
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-        g.computeVertexNormals();
-        return g;
-      };
-
+      // Resting directly flush on the 4 corner concrete pads at y = -180 mm
       createBoxMm(group, 350, 255, 400, mats.concreteExposed, {
         y: mm(-52.5),
         isFooting: true,
@@ -740,7 +707,7 @@ export const BOLLARD_MODELS = [
         materialName: 'Grade 20/20 Concrete',
       });
 
-      // 4 × Corner Concrete Pads (160×160×120 mm H, y = -300..-180 mm)
+      // 4 × Corner Concrete Pads (160×160×120 mm H, y = -300..-180 mm, touching plinth underside at y = -180 mm)
       for (const sx of [-1, 1]) {
         for (const sz of [-1, 1]) {
           createBoxMm(group, 160, 120, 160, mats.concreteFooting, {
@@ -755,14 +722,87 @@ export const BOLLARD_MODELS = [
         }
       }
 
-      // Cement grout collar fillets around plinth base shoulders (y = -180..-120 mm)
-      const groutGeo = makeFrustumRect(420, 470, 350, 400, -180, -120);
-      addMesh(group, groutGeo, groutMat, {
-        isFooting: true,
-        label: 'Cement Grout Fillet (H 2312/13)',
-        dimsMm: '470×420 → 400×350 × 60 mm',
-        materialName: 'Cement Grout',
-      });
+      // 4 × small triangular cement grout corner fillets on top of the pads at each plinth corner (H 2312/13)
+      const groutLeg = 25;
+      const groutH = 25;
+      const cornerWedgeGeo = (() => {
+        const shape = new THREE.Shape();
+        shape.moveTo(0, 0);
+        shape.lineTo(mm(groutLeg), 0);
+        shape.lineTo(0, mm(groutLeg));
+        shape.closePath();
+        // Extrude upward as a sloped triangular corner pyramid hugging the two vertical plinth faces
+        const g = new THREE.BufferGeometry();
+        const L = mm(groutLeg);
+        const H = mm(groutH);
+        const verts = new Float32Array([
+          // Bottom face on pad top (y = 0, normal -Y)
+          0, 0, 0,   L, 0, 0,   0, 0, L,
+          // Face against +X plinth wall (z = 0, normal -Z)
+          0, 0, 0,   0, H, 0,   L, 0, 0,
+          // Face against +Z plinth wall (x = 0, normal -X)
+          0, 0, 0,   0, 0, L,   0, H, 0,
+          // Sloped outer hypotenuse face (normal +X, +Y, +Z)
+          L, 0, 0,   0, H, 0,   0, 0, L,
+        ]);
+        g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+        g.computeVertexNormals();
+        return g;
+      })();
+
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          // Orient corner wedge outward from plinth corner (sx * 175, -180, sz * 200)
+          const rotY = sx === 1 && sz === 1 ? 0
+            : sx === 1 && sz === -1 ? Math.PI / 2
+            : sx === -1 && sz === -1 ? Math.PI
+            : -Math.PI / 2;
+          // Wrap the two exposed outside faces of each plinth corner (L-shaped twin fillets per corner)
+          const gCorner = new THREE.Group();
+          gCorner.position.set(mm(sx * 175), mm(-180), mm(sz * 200));
+          gCorner.rotation.y = rotY;
+          addMesh(gCorner, cornerWedgeGeo, groutMat, {
+            isFooting: true,
+            name: 'cement_grout_fillet',
+            label: 'Cement Grout Corner Fillet (H 2312/13)',
+            dimsMm: `${groutLeg} × ${groutLeg} × ${groutH} mm`,
+            materialName: 'Cement Grout',
+          });
+          // Small triangular fillet along the side face (inward along X) and front/back face (inward along Z)
+          const sideLen = 40;
+          const makeSideFillet = (lenMm) => {
+            const s = new THREE.Shape();
+            s.moveTo(0, 0);
+            s.lineTo(mm(groutLeg), 0);
+            s.lineTo(0, mm(groutH));
+            s.closePath();
+            const fGeo = new THREE.ExtrudeGeometry(s, { depth: mm(lenMm), bevelEnabled: false });
+            fGeo.computeVertexNormals();
+            return fGeo;
+          };
+          // Along Z edge (on +X face, extending inward along -Z)
+          const fZ = makeSideFillet(sideLen);
+          fZ.translate(0, 0, -mm(sideLen));
+          addMesh(gCorner, fZ, groutMat, {
+            isFooting: true,
+            name: 'cement_grout_fillet',
+            label: 'Cement Grout Corner Fillet (H 2312/13)',
+            dimsMm: `${sideLen} × ${groutLeg} × ${groutH} mm`,
+            materialName: 'Cement Grout',
+          });
+          // Along X edge (on +Z face, extending inward along -X)
+          const fX = makeSideFillet(sideLen);
+          fX.rotateY(-Math.PI / 2);
+          addMesh(gCorner, fX, groutMat, {
+            isFooting: true,
+            name: 'cement_grout_fillet',
+            label: 'Cement Grout Corner Fillet (H 2312/13)',
+            dimsMm: `${sideLen} × ${groutLeg} × ${groutH} mm`,
+            materialName: 'Cement Grout',
+          });
+          group.add(gCorner);
+        }
+      }
 
       // 4 × M10 S.S. Rag Bolts & Nuts (230 × 280 mm spacing per Section A-A)
       for (const sx of [-115, 115]) {
