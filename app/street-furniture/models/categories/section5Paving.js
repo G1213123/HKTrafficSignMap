@@ -2681,14 +2681,18 @@ export const SECTION5_PAVING_MODELS = [
         materialName: 'Tree Trunk',
       });
 
-      // 2 nos. 40×40×4 L-angle iron stakes (~1000 mm above ground, centered around local origin so caps align cleanly)
+      // 2 nos. 40×40×4 L-angle iron stakes (~1000 mm above ground, rotated 45° with open V facing trunk per H 5117A Plan)
+      const s2 = Math.SQRT1_2;
+      const legL = 40;
+      const legT = 4;
+      const cOff = 20 * s2; // 14.14 mm so outer apex sits at -cOff and tips near +cOff
       const angleShape = new THREE.Shape();
-      angleShape.moveTo(-20, -20);
-      angleShape.lineTo(20, -20);
-      angleShape.lineTo(20, -16);
-      angleShape.lineTo(-16, -16);
-      angleShape.lineTo(-16, 20);
-      angleShape.lineTo(-20, 20);
+      angleShape.moveTo(-cOff, 0);
+      angleShape.lineTo(-cOff + legL * s2, legL * s2);
+      angleShape.lineTo(-cOff + (legL + legT) * s2, (legL - legT) * s2);
+      angleShape.lineTo(-cOff + legT * Math.SQRT2, 0);
+      angleShape.lineTo(-cOff + (legL + legT) * s2, -(legL - legT) * s2);
+      angleShape.lineTo(-cOff + legL * s2, -legL * s2);
       angleShape.closePath();
       const sGeo = new THREE.ExtrudeGeometry(angleShape, { depth: mm(1120), bevelEnabled: false });
       sGeo.scale(mm(1), mm(1), 1);
@@ -2697,6 +2701,8 @@ export const SECTION5_PAVING_MODELS = [
       for (const side of [-1, 1]) {
         const stake = new THREE.Mesh(sGeo, lm.stakeSteel);
         stake.position.set(mm(side * offset), 0, 0);
+        // side=-1 (left): apex points -X, open V faces trunk (+X)
+        // side=+1 (right): rotated 180° so apex points +X, open V faces trunk (-X)
         if (side === 1) stake.rotation.y = Math.PI;
         stake.castShadow = true;
         stake.receiveShadow = true;
@@ -2708,46 +2714,262 @@ export const SECTION5_PAVING_MODELS = [
         );
         group.add(stake);
 
-        // Protective cushion cap at top of stake (Note 4)
-        createBoxMm(group, 46, 22, 46, lm.rubberHose, {
-          x: mm(side * offset),
+        // Protective cushion cap at top of stake (Note 4), aligned to 45° angle iron
+        createBoxMm(group, 48, 22, 48, lm.rubberHose, {
+          x: mm(side * (offset + 1.4)),
           y: mm(1120),
+          ry: Math.PI / 4,
           label: 'Stake Top Protective Cushion',
-          dimsMm: '46 × 46 × 22 mm',
+          dimsMm: '48 × 48 × 22 mm',
           materialName: 'Rubber Cushion',
         });
       }
 
-      // Two Ø25 rubber hose collars + Ø5 rope ties at ~930 mm & ~1000 mm (offset heights per elevation)
+      // Helper: straight Ø5 mm rope segment between two mm points
+      const addRopeSeg = (p0, p1, radiusMm, label) => {
+        const v0 = new THREE.Vector3(mm(p0[0]), mm(p0[1]), mm(p0[2]));
+        const v1 = new THREE.Vector3(mm(p1[0]), mm(p1[1]), mm(p1[2]));
+        const dir = new THREE.Vector3().subVectors(v1, v0);
+        const len = dir.length();
+        if (len < 1e-5) return;
+        const mid = new THREE.Vector3().addVectors(v0, v1).multiplyScalar(0.5);
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(mm(radiusMm), mm(radiusMm), len, 10),
+          lm.rope
+        );
+        cyl.position.copy(mid);
+        cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        cyl.castShadow = true;
+        cyl.receiveShadow = true;
+        tagObject(cyl, label, `Ø${radiusMm * 2} × ${Math.round(len * 1000)} mm`, 'Ø5 mm Approved Rope');
+        group.add(cyl);
+      };
+
+      // Helper: twist-free planar XZ circular-arc + straight-tail hose tube
+      const createHoseLoopGeo = (ptsMm, radiusMm, radSegs = 14) => {
+        const r = mm(radiusMm);
+        const n = ptsMm.length;
+        const positions = [];
+        const normals = [];
+        const indices = [];
+
+        for (let i = 0; i < n; i++) {
+          const pPrev = ptsMm[Math.max(0, i - 1)];
+          const pNext = ptsMm[Math.min(n - 1, i + 1)];
+          let tx = pNext[0] - pPrev[0];
+          let tz = pNext[1] - pPrev[1];
+          const tl = Math.hypot(tx, tz) || 1;
+          tx /= tl;
+          tz /= tl;
+          // In-plane outward normal perpendicular to tangent (XZ plane), up = +Y
+          const nx0 = -tz;
+          const nz0 = tx;
+          const cx = mm(ptsMm[i][0]);
+          const cz = mm(ptsMm[i][1]);
+
+          for (let j = 0; j <= radSegs; j++) {
+            const a = (j / radSegs) * Math.PI * 2;
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+            const vx = ca * nx0;
+            const vy = sa;
+            const vz = ca * nz0;
+            positions.push(cx + r * vx, r * vy, cz + r * vz);
+            normals.push(vx, vy, vz);
+          }
+        }
+
+        const stride = radSegs + 1;
+        for (let i = 0; i < n - 1; i++) {
+          for (let j = 0; j < radSegs; j++) {
+            const p00 = i * stride + j;
+            const p01 = p00 + 1;
+            const p10 = (i + 1) * stride + j;
+            const p11 = p10 + 1;
+            indices.push(p00, p10, p11, p00, p11, p01);
+          }
+        }
+
+        // End caps so open hose mouths look cleanly finished around the emerging Ø5 ropes
+        const addEndCap = (idx, reverse) => {
+          const pA = ptsMm[idx === 0 ? 0 : n - 2];
+          const pB = ptsMm[idx === 0 ? 1 : n - 1];
+          let tx = pB[0] - pA[0];
+          let tz = pB[1] - pA[1];
+          const tl = Math.hypot(tx, tz) || 1;
+          tx /= tl;
+          tz /= tl;
+          const sign = reverse ? -1 : 1;
+          const nx0 = -tz;
+          const nz0 = tx;
+          const cx = mm(ptsMm[idx][0]);
+          const cz = mm(ptsMm[idx][1]);
+          const cIdx = positions.length / 3;
+          positions.push(cx, 0, cz);
+          normals.push(sign * tx, 0, sign * tz);
+          const ringStart = cIdx + 1;
+          for (let j = 0; j <= radSegs; j++) {
+            const a = (j / radSegs) * Math.PI * 2;
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+            positions.push(cx + r * ca * nx0, r * sa, cz + r * ca * nz0);
+            normals.push(sign * tx, 0, sign * tz);
+          }
+          for (let j = 0; j < radSegs; j++) {
+            if (reverse) {
+              indices.push(cIdx, ringStart + j, ringStart + j + 1);
+            } else {
+              indices.push(cIdx, ringStart + j + 1, ringStart + j);
+            }
+          }
+        };
+        addEndCap(0, true);
+        addEndCap(n - 1, false);
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        geo.setIndex(indices);
+        return geo;
+      };
+
+      // Two opposing half-trunk ties per H 5117A Plan & Elevation (offset heights: 1000 mm left, 920 mm right)
+      // Each tie wraps the far half of the trunk with a U-shaped Ø25 rubber hose sleeve, and two Ø5 mm ropes
+      // exit both ends of the hose to a knot inside the angle iron stake and pass through its Ø8 mm holes.
       const tieHeights = [
         { side: -1, y: 1000 },
         { side: 1, y: 920 },
       ];
-      for (const th of tieHeights) {
-        const collar = new THREE.Mesh(
-          new THREE.TorusGeometry(mm(trunkR + 12.5), mm(12.5), 10, 22),
-          lm.rubberHose
-        );
-        collar.rotation.x = Math.PI / 2;
-        collar.position.set(0, mm(th.y), 0);
-        tagObject(collar, 'Ø25 Rubber Garden Hose Cushion', `Ø25 mm`, 'Rubber Garden Hose');
-        group.add(collar);
+      const hoseR = 12.5;
+      const ropeR = 2.5;
 
-        const span = offset - trunkR - 12;
-        createCylMm(group, 2.5, 2.5, span, lm.rope, {
-          x: mm(th.side * (trunkR + 12 + span / 2)),
-          y: mm(th.y),
-          rz: Math.PI / 2,
-          label: 'Ø5 Approved Rope Tie (H 5117A)',
-          dimsMm: `Ø5 × ${Math.round(span)} mm`,
-          materialName: 'Ø5 mm Approved Rope',
-        });
+      for (const th of tieHeights) {
+        const s = th.side; // -1 = left stake (wraps +X half), +1 = right stake (wraps -X half)
+        const trunkRAtY = trunkR + 12 * (1 - th.y / 1350);
+        const wrapR = trunkRAtY + hoseR;
+        const knotDist = offset - 38;
+        const knotX = s * knotDist;
+
+        // Exact tangent angle from knot (s * knotDist, 0) to circle of radius wrapR
+        const cosA = Math.min(0.95, wrapR / knotDist);
+        const sinA = Math.sqrt(1 - cosA * cosA);
+        const alpha = Math.acos(cosA);
+        const tx = s * wrapR * cosA;
+        const tz = wrapR * sinA;
+
+        // Unit tangent directions from tangent points T± toward knot
+        const segLen = Math.hypot(knotX - tx, -tz);
+        const ux = (knotX - tx) / segLen;
+        const uz = -tz / segLen;
+        const hoseTailLen = Math.min(75, segLen * 0.42);
+
+        const tailPos = [tx + ux * hoseTailLen, tz + uz * hoseTailLen];
+        const tailNeg = [tx + ux * hoseTailLen, -tz - uz * hoseTailLen];
+
+        // Build centerline points: +Z straight tail -> far-half circular arc -> -Z straight tail
+        const hosePts = [];
+        const tailSegs = 3;
+        for (let k = 0; k < tailSegs; k++) {
+          const f = k / tailSegs;
+          hosePts.push([
+            tailPos[0] + (tx - tailPos[0]) * f,
+            tailPos[1] + (tz - tailPos[1]) * f,
+          ]);
+        }
+        const arcSegs = 28;
+        // s=-1 wraps +X half: phi from (pi - alpha) down to -(pi - alpha)
+        // s=+1 wraps -X half: phi from alpha up to (2*pi - alpha)
+        const phiStart = s === -1 ? Math.PI - alpha : alpha;
+        const phiEnd = s === -1 ? -(Math.PI - alpha) : Math.PI * 2 - alpha;
+        for (let k = 0; k <= arcSegs; k++) {
+          const phi = phiStart + (phiEnd - phiStart) * (k / arcSegs);
+          hosePts.push([wrapR * Math.cos(phi), wrapR * Math.sin(phi)]);
+        }
+        for (let k = 1; k <= tailSegs; k++) {
+          const f = k / tailSegs;
+          hosePts.push([
+            tx + (tailNeg[0] - tx) * f,
+            -tz + (tailNeg[1] + tz) * f,
+          ]);
+        }
+
+        const hoseMesh = new THREE.Mesh(createHoseLoopGeo(hosePts, hoseR, 14), lm.rubberHose);
+        hoseMesh.position.y = mm(th.y);
+        hoseMesh.castShadow = true;
+        hoseMesh.receiveShadow = true;
+        tagObject(
+          hoseMesh,
+          `Ø25 Rubber Garden Hose Cushion (${s === -1 ? 'Upper' : 'Lower'} Half-Loop)`,
+          'Ø25 mm · half-trunk U-loop',
+          'Rubber Garden Hose'
+        );
+        group.add(hoseMesh);
+
+        // Two Ø5 mm approved rope legs emerging from both ends of the hose to the knot
+        for (const zSign of [1, -1]) {
+          const startX = tx + ux * (hoseTailLen - 12);
+          const startZ = zSign * (tz + uz * (hoseTailLen - 12));
+          addRopeSeg(
+            [startX, th.y, startZ],
+            [knotX, th.y, zSign * 4],
+            ropeR,
+            'Ø5 Approved Rope Tie (H 5117A)'
+          );
+
+          // Rope leg from knot through the Ø8 mm hole in the angle iron stake leg
+          const holeInX = s * (offset - 2.8);
+          const holeOutX = s * (offset + 3.2);
+          const holeZ = zSign * 14.1;
+          const legOuterZ = zSign * 20.5;
+          addRopeSeg(
+            [knotX, th.y, zSign * 4],
+            [holeInX, th.y, holeZ],
+            ropeR,
+            'Ø5 Approved Rope Tie (to Stake Hole)'
+          );
+          addRopeSeg(
+            [holeInX, th.y, holeZ],
+            [holeOutX, th.y, legOuterZ],
+            ropeR,
+            'Ø5 Approved Rope Tie (Through Ø8 Hole)'
+          );
+        }
+
+        // Rope knot cluster inside the stake V + two short loose rope tails (per H 5117A Plan)
+        const knotMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(mm(11), 12, 10),
+          lm.rope
+        );
+        knotMesh.position.set(mm(knotX), mm(th.y), 0);
+        knotMesh.scale.set(1.0, 0.85, 1.15);
+        knotMesh.castShadow = true;
+        tagObject(knotMesh, 'Ø5 Rope Knot (H 5117A)', 'Knot @ angle iron stake', 'Ø5 mm Approved Rope');
+        group.add(knotMesh);
+
+        for (const zSign of [1, -1]) {
+          addRopeSeg(
+            [knotX, th.y + 2, zSign * 4],
+            [knotX + s * 6, th.y + 18, zSign * 19],
+            ropeR,
+            'Ø5 Rope Knot Tail'
+          );
+          // Ø8 mm hole marker perpendicular to the ±45° angle iron leg face
+          const holeMarker = new THREE.Mesh(
+            new THREE.CylinderGeometry(mm(4), mm(4), mm(5.5), 10),
+            lm.rubberHose
+          );
+          holeMarker.position.set(mm(s * (offset - 2.0)), mm(th.y), mm(zSign * 14.1));
+          const legNormal = new THREE.Vector3(-s * s2, 0, zSign * s2).normalize();
+          holeMarker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), legNormal);
+          tagObject(holeMarker, 'Ø8 mm Tie Hole (H 5117A)', 'Ø8 mm dia', 'Drilled Hole');
+          group.add(holeMarker);
+        }
       }
 
       return {
         group,
-        summary: `H 5117A Tree Tie · 2× 40×40×4 stakes · Ø25 hose + Ø5 rope`,
-        dimensionsMm: { length: offset * 2 + 40, width: trunkR * 2 + 50, height: 1350 },
+        summary: `H 5117A Tree Tie · 2× 40×40×4 stakes · 2× half-trunk Ø25 hose + twin Ø5 ropes`,
+        dimensionsMm: { length: offset * 2 + 56, width: trunkR * 2 + 50, height: 1350 },
       };
     },
   },
