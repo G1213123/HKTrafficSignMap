@@ -2120,7 +2120,8 @@ export const PARAPET_MODELS = [
       const railCL = wallH + railTopOffset - 48; // top of elliptical rail (semi-h=48) flush at 290mm above bedding
       const webBackZ = 3; // 103 - 100 = +3mm
       const webFrontZ = 15; // 12mm thick vertical upper web
-      const railBackZ = webFrontZ + 7; // 7mm clamp bar recess -> traffic face = +142mm
+      const railBackZ = webFrontZ; // rail rear ears sit flush against post front face (+15mm) -> traffic face = +135mm (Detail X)
+      const trafficFaceZ = railBackZ + 120; // +135mm
 
       const endFlatLen = 300;
       const endRampLen = 2800;
@@ -2152,6 +2153,7 @@ export const PARAPET_MODELS = [
       };
       const intPostGeo = makePostGeo(90);
       const endPostGeo = makePostGeo(150);
+      const clampBarGeo = createAlumClampBarGeoX(60); // Elevation E-E: 60 mm wide clamp bars
 
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
@@ -2192,17 +2194,45 @@ export const PARAPET_MODELS = [
             });
           }
         }
-        // 2× M12 S.S. rail clamp cap screws through 12mm web (27mm from top, 42mm spacing)
-        for (const sy of [wallH + railTopOffset - 27, wallH + railTopOffset - 69]) {
-          createCylMm(group, 9, 9, 18, mats.stainlessSteel, {
+        // Detail X / Elevation E-E: 2× mirrored 60mm aluminium rail clamp bars inside the rear C-groove
+        for (const dy of [-21, 21]) {
+          addMesh(group, clampBarGeo, alum, {
             x: mm(px),
-            y: mm(sy),
-            z: mm(webBackZ - 6),
+            y: mm(railCL + dy),
+            z: mm(railBackZ),
+            rz: dy < 0 ? Math.PI : 0,
+            name: 'ssd144_clamp_bar',
+            label: 'Aluminium Rail Clamp Bar (SSD 144 Detail X / Elev. E-E)',
+            dimsMm: '60 × 19 × 42 mm',
+            materialName: 'Wrought Aluminium Alloy (BS 1474:1987)',
+          });
+          // Nylon insulating washer + M12 S.S. hex head cap screw passing through 12mm web into clamp bar
+          createCylMm(group, 12, 12, 2.5, mats.whiteBand, {
+            x: mm(px),
+            y: mm(railCL + dy),
+            z: mm(webBackZ - 1.25),
+            rx: Math.PI / 2,
+            name: 'ssd144_nylon_washer',
+            label: 'Nylon Insulating Washer (Note 6, SSD 144)',
+          }, 14);
+          createCylMm(group, 9.5, 9.5, 8, mats.stainlessSteel, {
+            x: mm(px),
+            y: mm(railCL + dy),
+            z: mm(webBackZ - 6.5),
             rx: Math.PI / 2,
             name: 'ssd144_m12_screw',
-            label: 'M12 S.S. Hex Head Cap Screw (Detail X)',
-            dimsMm: 'M12 (insulated w/ nylon washer)',
+            label: `M12×${dy > 0 ? 45 : 25} S.S. Hex Head Cap Screw (Detail X)`,
+            dimsMm: `M12 × ${dy > 0 ? 45 : 25} mm (insulated w/ nylon washer)`,
           }, 6);
+          const shankLen = dy > 0 ? 45 : 25;
+          createCylMm(group, 6, 6, shankLen, mats.stainlessSteel, {
+            x: mm(px),
+            y: mm(railCL + dy),
+            z: mm(webBackZ + shankLen / 2),
+            rx: Math.PI / 2,
+            name: 'ssd144_m12_shank',
+            label: `M12×${shankLen} S.S. Screw Shank (Detail X)`,
+          }, 8);
         }
       }
 
@@ -2245,7 +2275,7 @@ export const PARAPET_MODELS = [
         const blockMesh = addMesh(group, blockGeo, mats.concreteExposed, {
           x: mm(blockStartX),
           y: mm(wallH - 8), // extends 8mm into 2% sloped top surface so rear face sits seamless with zero gap
-          z: mm(142),       // flush with traffic face of concrete wall & elliptical rail nose
+          z: mm(trafficFaceZ), // flush with traffic face of concrete wall & elliptical rail nose (+135mm)
           name: 'concrete_end_block',
           label: 'Concrete End Block (SSD 144 Front Elevation)',
           dimsMm: `3100 × 370 × ${railTopOffset} mm (300 flat + 2800 ramp)`,
@@ -2255,7 +2285,7 @@ export const PARAPET_MODELS = [
       }
 
       if (showWall) {
-        // Align traffic face of concrete wall flush with elliptical rail nose (+142mm per Note 8, 2% top fall away from traffic)
+        // Align traffic face of concrete wall flush with elliptical rail nose (+135mm per Note 8, 2% top fall away from traffic)
         if (hasEnd) {
           const blockStartX = railFlatEndX + endJointGap;
           const leftStartX = railStartX - 100;
@@ -2266,7 +2296,7 @@ export const PARAPET_MODELS = [
           addMesh(group, leftWallGeo, mats.concreteExposed, {
             x: mm((leftStartX + blockStartX) / 2),
             y: mm(wallH),
-            z: mm(142),
+            z: mm(trafficFaceZ),
             name: 'concrete_vehicle_parapet',
             label: 'Concrete Vehicle Parapet Base (Ref. SSD 144)',
             dimsMm: `${Math.round(leftLen)} × 633 max × 800 mm`,
@@ -2277,7 +2307,7 @@ export const PARAPET_MODELS = [
           addMesh(group, rightWallGeo, mats.concreteExposed, {
             x: mm((blockStartX + rightEndX) / 2),
             y: mm(wallH),
-            z: mm(142),
+            z: mm(trafficFaceZ),
             name: 'concrete_vehicle_parapet_end',
             label: 'Concrete Parapet Base at End Block (No Top Chamfer, SSD 144)',
             dimsMm: `${Math.round(rightLen)} × 633 max × 800 mm (flat top edges)`,
@@ -2287,7 +2317,7 @@ export const PARAPET_MODELS = [
           addMesh(group, wallGeo, mats.concreteExposed, {
             x: mm((railStartX + totalRailEndX) / 2),
             y: mm(wallH),
-            z: mm(142),
+            z: mm(trafficFaceZ),
             name: 'concrete_vehicle_parapet',
             label: 'Concrete Vehicle Parapet Base (Ref. SSD 144)',
             dimsMm: `${Math.round(totalL + 200)} × 633 max × 800 mm`,
