@@ -620,15 +620,67 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
   const hrZ = 20 + 50; // post front face (+20) + 50mm clearance to tube CL
   const tubeR = 20; // Ø40mm OD
 
-  // Main continuous rail with smooth R40 return ends back into end posts (Detail A)
+  // Main continuous rail with smooth R40 return ends tucked 2mm into end posts (Detail A / Section A).
+  // Sample sub-curves adaptively so each R40 elbow stays smooth regardless of total bay length.
   const pathPts = [
-    [startXMm, hrY, 20],
+    [startXMm, hrY, 18],
     [startXMm, hrY, hrZ],
     [endXMm, hrY, hrZ],
-    [endXMm, hrY, 20],
+    [endXMm, hrY, 18],
   ];
   const path = makeRoundedBentTubePath(pathPts, 40);
-  const railGeo = new THREE.TubeGeometry(path, 48, mm(tubeR), 16, false);
+  const centerPts = [];
+  for (let cIdx = 0; cIdx < path.curves.length; cIdx++) {
+    const curve = path.curves[cIdx];
+    const segs = curve.type === 'QuadraticBezierCurve3' ? 16 : 2;
+    const pts = curve.getPoints(segs);
+    for (let k = cIdx === 0 ? 0 : 1; k < pts.length; k++) {
+      centerPts.push(pts[k]);
+    }
+  }
+
+  // Twist-free planar XZ sweep (vertical +Y axis, in-plane outward normal)
+  const radSegs = 20;
+  const positions = [];
+  const normals = [];
+  const indices = [];
+  const n = centerPts.length;
+  for (let i = 0; i < n; i++) {
+    const pPrev = centerPts[Math.max(0, i - 1)];
+    const pNext = centerPts[Math.min(n - 1, i + 1)];
+    let tx = pNext.x - pPrev.x;
+    let tz = pNext.z - pPrev.z;
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl;
+    tz /= tl;
+    const nx0 = -tz;
+    const nz0 = tx;
+    const c = centerPts[i];
+    for (let j = 0; j <= radSegs; j++) {
+      const a = (j / radSegs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const vx = ca * nx0;
+      const vy = sa;
+      const vz = ca * nz0;
+      positions.push(c.x + mm(tubeR) * vx, c.y + mm(tubeR) * vy, c.z + mm(tubeR) * vz);
+      normals.push(vx, vy, vz);
+    }
+  }
+  const stride = radSegs + 1;
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = 0; j < radSegs; j++) {
+      const p00 = i * stride + j;
+      const p01 = p00 + 1;
+      const p10 = (i + 1) * stride + j;
+      const p11 = p10 + 1;
+      indices.push(p00, p10, p11, p00, p11, p01);
+    }
+  }
+  const railGeo = new THREE.BufferGeometry();
+  railGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  railGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  railGeo.setIndex(indices);
   addMesh(group, railGeo, mats.stainlessSteel, {
     name: 'ssd102_handrail',
     label: 'Additional Handrail (SSD 102-B)',
@@ -636,8 +688,11 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
     materialName: 'Grade 316 S33 Stainless Steel',
   });
 
-  // Mounting brackets at every post (~1500mm c/c)
+  // Mounting brackets at intermediate posts (~1500mm c/c).
+  // End posts receive the R40 return bends directly (SSD 102-B Section A) with no stem rod bracket beneath the elbow.
   for (const px of postXsMm) {
+    if (Math.abs(px - startXMm) < 60 || Math.abs(px - endXMm) < 60) continue;
+
     // 5mm thk stainless backing plate flush on post front face (z = +20..+25)
     createBoxMm(group, 40, 70, 5, mats.stainlessSteel, {
       x: mm(px),
@@ -660,14 +715,14 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
         dimsMm: 'M8 Grade A4-70',
       }, 10);
     }
-    // Ø10mm S.S. curved stem rod (horizontal + upward R20 bend into rail underside)
+    // Ø10mm S.S. curved stem rod (horizontal + upward R20 bend embedded cleanly into backing plate & rail underside)
     const stemPts = [
-      [px, hrY - 55, 25],
+      [px, hrY - 55, 23],
       [px, hrY - 55, hrZ],
-      [px, hrY - tubeR + 2, hrZ],
+      [px, hrY - tubeR + 4, hrZ],
     ];
     const stemPath = makeRoundedBentTubePath(stemPts, 20);
-    const stemGeo = new THREE.TubeGeometry(stemPath, 16, mm(5), 10, false);
+    const stemGeo = new THREE.TubeGeometry(stemPath, 20, mm(5), 12, false);
     addMesh(group, stemGeo, mats.stainlessSteel, {
       name: 'ssd102_stem_rod',
       label: 'Ø10 mm S.S. Support Rod (SSD 102-B)',
