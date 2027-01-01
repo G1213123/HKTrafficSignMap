@@ -360,6 +360,65 @@ export function createPitCoverLabelTexture({
   return tex;
 }
 
+export function createExpametMeshMaterial({
+  strokeHex = '#b9c2c9',
+  materialLabel = 'Expamet Expanded Metal Mesh (SSD 95 / 99A / 100A)',
+} = {}) {
+  if (typeof document === 'undefined') {
+    return new THREE.MeshStandardMaterial({
+      color: strokeHex,
+      metalness: 0.65,
+      roughness: 0.38,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      userData: { materialLabel },
+    });
+  }
+  const cw = 64;
+  const ch = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, cw, ch);
+  ctx.strokeStyle = strokeHex;
+  ctx.lineWidth = 6.5;
+  ctx.lineCap = 'square';
+  ctx.lineJoin = 'miter';
+
+  // Vertical-LW diamond pattern (per SSD 95 / 99A / 100A: "LW MESH VERTICAL")
+  const drawDiamond = (cx, cy) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - ch * 0.5);
+    ctx.lineTo(cx + cw * 0.5, cy);
+    ctx.lineTo(cx, cy + ch * 0.5);
+    ctx.lineTo(cx - cw * 0.5, cy);
+    ctx.closePath();
+    ctx.stroke();
+  };
+  drawDiamond(cw * 0.5, ch * 0.5);
+  drawDiamond(0, 0);
+  drawDiamond(cw, 0);
+  drawDiamond(0, ch);
+  drawDiamond(cw, ch);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    metalness: 0.72,
+    roughness: 0.34,
+    userData: { materialLabel },
+  });
+}
+
 export function createMaterialLibrary() {
   const concreteTex = makeConcreteTexture();
   const asphaltTex = makeAsphaltTexture();
@@ -371,6 +430,21 @@ export function createMaterialLibrary() {
       metalness: 0.72,
       roughness: 0.34,
       userData: { materialLabel: 'Grade S275 Steel · Hot-Dip Galvanized (BS EN ISO 1461)' },
+    }),
+    aluminium: new THREE.MeshStandardMaterial({
+      // Mill-finish / satin wrought aluminium alloy (BS 1474:1987, SSD 142 / 144)
+      color: 0xdce2e8,
+      metalness: 0.84,
+      roughness: 0.24,
+      userData: { materialLabel: 'Wrought Aluminium Alloy (BS 1474:1987, Mill Finish)' },
+    }),
+    expametGalv: createExpametMeshMaterial({
+      strokeHex: '#aeb8c0',
+      materialLabel: 'Expamet Type 3093 Expanded Steel Mesh · Hot-Dip Galvanized (SSD 99A/100A)',
+    }),
+    expametAlum: createExpametMeshMaterial({
+      strokeHex: '#d9e0e6',
+      materialLabel: 'Expamet Expanded Aluminium Mesh · BS 1474 (SSD 95)',
     }),
     paintedGrey: new THREE.MeshStandardMaterial({
       // BS 5252F 18B19 grey (standard HyD Paint System 1)

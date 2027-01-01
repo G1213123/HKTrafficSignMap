@@ -1112,5 +1112,105 @@
       "label": "CL0021C",
       "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/ltg_standard_drawings/doc/hldsdge01-cl0021c.pdf"
     }
+  ],
+  "ssd14_f": [
+    {
+      "label": "SSD 14-F",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD14-F.pdf"
+    },
+    {
+      "label": "SSD 71-B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD71B.PDF"
+    },
+    {
+      "label": "SSD 102-B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD102-B.PDF"
+    }
+  ],
+  "ssd15_e": [
+    {
+      "label": "SSD 15-E",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD15-E.pdf"
+    },
+    {
+      "label": "SSD 71-B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD71B.PDF"
+    },
+    {
+      "label": "SSD 102-B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD102-B.PDF"
+    }
+  ],
+  "ssd141_b": [
+    {
+      "label": "SSD 141-B",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD141B.PDF"
+    },
+    {
+      "label": "SSD 99A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD99A.pdf"
+    },
+    {
+      "label": "SSD 100A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD100A.pdf"
+    }
+  ],
+  "ssd142_c": [
+    {
+      "label": "SSD 142(1)-C",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD142(1)C.PDF"
+    },
+    {
+      "label": "SSD 142(2)-A",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD142(2)A.PDF"
+    },
+    {
+      "label": "SSD 95",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD95.pdf"
+    }
+  ],
+  "ssd143": [
+    {
+      "label": "SSD 143",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD143.PDF"
+    }
+  ],
+  "ssd144": [
+    {
+      "label": "SSD 144",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD144.PDF"
+    }
+  ],
+  "ssd161": [
+    {
+      "label": "SSD 161(1)",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD161-1.PDF"
+    },
+    {
+      "label": "SSD 161(2)",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD161-2.PDF"
+    },
+    {
+      "label": "SSD 162",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD162.PDF"
+    },
+    {
+      "label": "SSD 163",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD163.PDF"
+    }
+  ],
+  "ssd164": [
+    {
+      "label": "SSD 164(1)",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD164-1.PDF"
+    },
+    {
+      "label": "SSD 164(2)",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD164-2.PDF"
+    },
+    {
+      "label": "SSD 165",
+      "url": "https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD165.PDF"
+    }
   ]
 }

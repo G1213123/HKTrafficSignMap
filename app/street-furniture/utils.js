@@ -5,7 +5,7 @@ export function formatDrawingNo(raw) {
     .replace(/([–-]\s*\d{2})[A-Z]\b/g, '$1');
 }
 
-const DRAWING_CODE_RE = /\b(?:H\s*\d{4}(?:\/\d+)?[A-Z]*|CL\s*\d{4}[A-Z]*)\b/gi;
+const DRAWING_CODE_RE = /\b(?:SSD\s*\d+(?:\(\d+\))?(?:-\d+)?[A-Z]*|H\s*\d{4}(?:\/\d+)?[A-Z]*|CL\s*\d{4}[A-Z]*)\b/gi;
 
 function normCode(s) {
   return String(s || '')
@@ -113,6 +113,7 @@ export const CATEGORY_ZH = {
   'Landscaping & Paving': '園景及鋪路',
   Lighting: '街道照明',
   'Pedestrian & Control Railings': '行人及管制欄杆',
+  'Bridge & Road Parapets': '橋樑及道路護欄',
   'Concrete Profile & Median Barriers': '混凝土護欄及中央分隔欄',
   Gates: '閘門',
   'Beam Barriers': '鋼樑護欄',

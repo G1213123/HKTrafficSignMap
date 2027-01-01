@@ -1,4 +1,5 @@
 import { RAILING_MODELS } from './categories/railings.js';
+import { PARAPET_MODELS } from './categories/parapets.js';
 import { CONCRETE_BARRIER_MODELS } from './categories/concreteBarriers.js';
 import { BEAM_BARRIER_MODELS } from './categories/beamBarriers.js';
 import { BOLLARD_MODELS } from './categories/bollards.js';
@@ -18,6 +19,7 @@ const CATEGORY_ORDER = [
   'Beam Barriers',
   'Bollards & Roadside Markers',
   'Pedestrian & Control Railings',
+  'Bridge & Road Parapets',
   'Gates',
   'Drainage',
   'Landscaping & Paving',
@@ -39,6 +41,7 @@ export const HYD_MODELS = [
   ...BEAM_BARRIER_MODELS,
   ...BOLLARD_MODELS,
   ...RAILING_MODELS,
+  ...PARAPET_MODELS,
   ...SECTION3_DRAINAGE_MODELS,
   ...SECTION5_PAVING_MODELS,
   ...LIGHTING_COLUMN_MODELS,
@@ -56,6 +59,7 @@ export {
   SECTION5_PAVING_MODELS,
   LIGHTING_COLUMN_MODELS,
   RAILING_MODELS,
+  PARAPET_MODELS,
   CONCRETE_BARRIER_MODELS,
   BEAM_BARRIER_MODELS,
   BOLLARD_MODELS,

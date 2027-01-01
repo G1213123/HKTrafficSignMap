@@ -193,6 +193,7 @@ export function getFinishMat(mats, finish) {
   if (finish === 'green') return mats.paintedGreen;
   if (finish === 'red') return mats.paintedRed;
   if (finish === 'stainless') return mats.stainlessSteel;
+  if (finish === 'aluminium') return mats.aluminium;
   return mats.galvanizedSteel;
 }
 
