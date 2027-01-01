@@ -1489,7 +1489,7 @@ export const PARAPET_MODELS = [
           [120, 100],
         ];
         for (const [bx, bz] of boltCoords) {
-          addAnchorBoltSet(group, px + bx, bz, bpTopY, 275, 24, mats, {
+          addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY + 253, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 141-B Section B)',
           });
         }
@@ -1768,7 +1768,7 @@ export const PARAPET_MODELS = [
           [100, 119],
         ];
         for (const [bx, bz] of boltCoords) {
-          addAnchorBoltSet(group, px + bx, bz, bpTopY, 275, 24, mats, {
+          addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY + 253, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 142(1)-C)',
           });
         }
@@ -1987,7 +1987,7 @@ export const PARAPET_MODELS = [
         // Section B-B: 4× M16 S.S. bolts (24|132|24 along X -> ±66; 24|56|56|24 along Z -> ±56)
         for (const bx of [-66, 66]) {
           for (const bz of [-56, 56]) {
-            addAnchorBoltSet(group, px + bx, bz, bpTopY, 205, 16, mats, {
+            addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY - (wallH - 183), 16, mats, {
               label: 'M16 Holding Down Bolt (SSD 143 Section B-B)',
             });
           }
@@ -2866,7 +2866,7 @@ export const PARAPET_MODELS = [
         // 8 Nos. M30 S.S. holding down bolts (4 rear, 4 front: X = ±150, ±50; Z = ±165)
         for (const bx of [-150, -50, 50, 150]) {
           for (const bz of [-165, 165]) {
-            addAnchorBoltSet(group, px + bx, bz, bpTopY, 440, 30, mats, {
+            addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY + 412.5, 30, mats, {
               label: 'M30 Holding Down Bolt (SSD 164 Section J)',
             });
           }
