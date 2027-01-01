@@ -124,6 +124,111 @@ function createAlumEllipticalRailGeoX(lengthMm) {
 }
 
 /**
+ * Exact SSD 142(1)-C Detail 3: 94 × 30 × 6 thk extruded twin-chamber aluminium hollow section.
+ * Shape in (sz = Z depth [0..30], sy = Y height [-47..+47]), extruded lengthMm (156mm) along X.
+ */
+function createAlumSpacerSectionGeoX(lengthMm = 156) {
+  const h = 94;
+  const d = 30;
+  const t = 6;
+  const rOut = 4;
+  const rIn = 1.5;
+
+  const s = new THREE.Shape();
+  s.moveTo(mm(rOut), mm(-h / 2));
+  s.lineTo(mm(d - rOut), mm(-h / 2));
+  s.absarc(mm(d - rOut), mm(-h / 2 + rOut), mm(rOut), -Math.PI / 2, 0, false);
+  s.lineTo(mm(d), mm(h / 2 - rOut));
+  s.absarc(mm(d - rOut), mm(h / 2 - rOut), mm(rOut), 0, Math.PI / 2, false);
+  s.lineTo(mm(rOut), mm(h / 2));
+  s.absarc(mm(rOut), mm(h / 2 - rOut), mm(rOut), Math.PI / 2, Math.PI, false);
+  s.lineTo(0, mm(-h / 2 + rOut));
+  s.absarc(mm(rOut), mm(-h / 2 + rOut), mm(rOut), Math.PI, Math.PI * 1.5, false);
+
+  // Two rectangular hollow chambers separated by the 6mm central web (y = -3..+3)
+  const addChamber = (yBot, yTop) => {
+    const p = new THREE.Path();
+    const x0 = t;
+    const x1 = d - t;
+    p.moveTo(mm(x0 + rIn), mm(yBot));
+    p.absarc(mm(x0 + rIn), mm(yBot + rIn), mm(rIn), -Math.PI / 2, -Math.PI, true);
+    p.lineTo(mm(x0), mm(yTop - rIn));
+    p.absarc(mm(x0 + rIn), mm(yTop - rIn), mm(rIn), Math.PI, Math.PI / 2, true);
+    p.lineTo(mm(x1 - rIn), mm(yTop));
+    p.absarc(mm(x1 - rIn), mm(yTop - rIn), mm(rIn), Math.PI / 2, 0, true);
+    p.lineTo(mm(x1), mm(yBot + rIn));
+    p.absarc(mm(x1 - rIn), mm(yBot + rIn), mm(rIn), 0, -Math.PI / 2, true);
+    p.closePath();
+    s.holes.push(p);
+  };
+  addChamber(t / 2, h / 2 - t);       // upper chamber: y = +3 .. +41 (38mm tall × 18mm deep)
+  addChamber(-(h / 2 - t), -t / 2);   // lower chamber: y = -41 .. -3 (38mm tall × 18mm deep)
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: mm(lengthMm),
+    bevelEnabled: false,
+    curveSegments: 8,
+  });
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(mm(lengthMm / 2), 0, 0);
+  return geo;
+}
+
+/**
+ * Exact SSD 142(1)-C Elevation J: 42 × 19 mm aluminium rail clamp bar (160mm long).
+ * Stepped dovetail wedge profile that seats inside the elliptical rail rear C-groove.
+ * Origin: z = 0 at rear flat face, z = +19mm into rail groove, y centered at 0 (-21..+21).
+ */
+function createAlumClampBarGeoX(lengthMm = 160) {
+  const s = new THREE.Shape();
+  s.moveTo(mm(0), mm(-21));
+  s.lineTo(mm(13), mm(-21));
+  s.lineTo(mm(13), mm(-11));
+  s.lineTo(mm(19), mm(-11));
+  s.lineTo(mm(19), mm(11));
+  s.lineTo(mm(13), mm(11));
+  s.lineTo(mm(13), mm(15));
+  s.lineTo(mm(7), mm(21));
+  s.lineTo(mm(0), mm(21));
+  s.lineTo(mm(0), mm(6));
+  s.lineTo(mm(6.5), mm(6));
+  s.lineTo(mm(6.5), mm(-6));
+  s.lineTo(mm(0), mm(-6));
+  s.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: mm(lengthMm),
+    bevelEnabled: false,
+  });
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(mm(lengthMm / 2), 0, 0);
+  return geo;
+}
+
+/**
+ * Exact SSD 143 Concrete End Block (Front Elevation & Plan of End Detail):
+ * Monolithic raised concrete block abutting the sealed steel top rail end (with 25mm joint),
+ * flat for 300mm at height (wallH + 300mm), then ramping linearly down over 2800mm to top of parapet wall.
+ * Origin: x = 0 at abutment vertical face next to steel rail, +X outward along ramp; y = 0 at parapet wall top; z = 0 at traffic face, extending -widthZ rearward.
+ */
+function createSSD143ConcreteEndBlockGeo(flatLenMm = 300, rampLenMm = 2800, heightMm = 300, widthZMm = 370) {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.lineTo(mm(flatLenMm + rampLenMm), 0);
+  s.lineTo(mm(flatLenMm), mm(heightMm));
+  s.lineTo(0, mm(heightMm));
+  s.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: mm(widthZMm),
+    bevelEnabled: false,
+  });
+  // ExtrudeGeometry puts profile in XY and extrudes along +Z [0..widthZMm]; shift so traffic face is at z=0 and extends rearward to -widthZMm
+  geo.translate(0, 0, -mm(widthZMm));
+  return geo;
+}
+
+/**
  * Steel UC / H-column cross-section extruded vertically along Y (0..heightMm).
  * Flanges parallel to X (strong axis resists Z vehicle impact).
  */
@@ -1401,26 +1506,64 @@ export const PARAPET_MODELS = [
           dimsMm: '272 × 310 × 6 mm thk',
         });
 
-        // 94×30×6 × 156 long aluminium hollow spacer block at each rail (Detail 3) + 2× M12 clamp screws
+        // Exact Detail 3 twin-chamber 94×30×6×156 aluminium hollow section + Elevation J 42×19×160 clamp bars + 4×M12 S.S. cap screws
+        const spacerGeo = createAlumSpacerSectionGeoX(156);
+        const clampBarGeo = createAlumClampBarGeoX(160);
         for (const ry of railYs) {
-          createBoxMm(group, 156, 94, spacerD, alum, {
+          addMesh(group, spacerGeo, alum, {
             x: mm(px),
             y: mm(ry),
-            z: mm(postFrontZ + spacerD / 2),
-            name: 'rail_spacer_block',
-            label: '94×30×6×156 Aluminium Spacer Block (Detail 3)',
-            dimsMm: '156 × 30 × 94 mm',
+            z: mm(postFrontZ),
+            name: 'rail_spacer_hollow',
+            label: '94×30×6×156 Aluminium Hollow Section (Detail 3)',
+            dimsMm: '156 × 30 × 94 mm (6 thk twin-chamber, central web)',
+            materialName: 'Wrought Aluminium Alloy (BS 1474:1987)',
           });
+          // 2× stepped dovetail rail clamp bars (Elevation J: 42×19, 160mm long) mirrored symmetrically across y=0 inside rail rear groove
           for (const dy of [-21, 21]) {
-            createCylMm(group, 9, 9, 20, mats.stainlessSteel, {
+            addMesh(group, clampBarGeo, alum, {
               x: mm(px),
               y: mm(ry + dy),
-              z: mm(postFrontZ - 14),
-              rx: Math.PI / 2,
-              name: 'rail_m12_cap_screw',
-              label: 'M12 S.S. Hex Head Cap Screw (Detail 3)',
-              dimsMm: 'M12 (insulated w/ nylon washer)',
-            }, 6);
+              z: mm(railBackZ),
+              rz: dy < 0 ? Math.PI : 0,
+              name: 'rail_clamp_bar',
+              label: 'Aluminium Rail Clamp Bar (Elevation J)',
+              dimsMm: '160 × 19 × 42 mm (approx. 1.5 kg/m)',
+              materialName: 'Wrought Aluminium Alloy (BS 1474:1987)',
+            });
+          }
+          // Exact Section C + Clamp Bar Elevation: 4 Nos. M12 S.S. hex head cap screws (x=±55, y=±21)
+          for (const bx of [-55, 55]) {
+            for (const dy of [-21, 21]) {
+              // Nylon insulating washer on rear face of post front flange (z = postFrontZ - 12)
+              createCylMm(group, 12, 12, 2.5, mats.whiteBand, {
+                x: mm(px + bx),
+                y: mm(ry + dy),
+                z: mm(postFrontZ - 13.25),
+                rx: Math.PI / 2,
+                name: 'm12_nylon_washer',
+                label: 'Nylon Insulating Washer (Note 7)',
+              }, 14);
+              // S.S. hex bolt head on rear face of flange
+              createCylMm(group, 10.4, 10.4, 8, mats.stainlessSteel, {
+                x: mm(px + bx),
+                y: mm(ry + dy),
+                z: mm(postFrontZ - 18.5),
+                rx: Math.PI / 2,
+                name: 'rail_m12_cap_screw',
+                label: 'M12 S.S. Hex Head Cap Screw (Detail 3 / Section C)',
+                dimsMm: 'M12 × 61 mm (4 Nos., 110 c/c × 42 c/c)',
+              }, 6);
+              // Shank spanning flange (12) + twin-chamber spacer (30) + into clamp bar (19)
+              createCylMm(group, 6, 6, 60, mats.stainlessSteel, {
+                x: mm(px + bx),
+                y: mm(ry + dy),
+                z: mm(postFrontZ + 18),
+                rx: Math.PI / 2,
+                name: 'rail_m12_shank',
+                label: 'M12 S.S. Cap Screw Shank (Detail 3)',
+              }, 10);
+            }
           }
         }
       }
@@ -1490,17 +1633,17 @@ export const PARAPET_MODELS = [
     title: 'Steel Top Rail for Concrete Vehicle Parapet',
     category: 'Bridge & Road Parapets',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD143.PDF',
-    description: '300mm steel top rail assembly mounted atop a concrete vehicle parapet, featuring 90×50×5 RHS posts, 100×50×5 RHS parapet rail flush with the traffic face, 160×180×25 baseplates (4×M16 S.S. anchor bolts), and optional 2800mm sloped end terminal.',
+    description: '300mm steel top rail assembly mounted atop a concrete vehicle parapet, featuring 90×50×5 RHS posts, 100×50×5 RHS horizontal rail flush with the traffic face, 180×160×25 baseplates (4×M16 S.S. anchor bolts), and optional monolithic concrete end block (300mm flat + 2800mm ramp).',
     specs: {
       steel: 'Grade S275J2H RHS · Hot-Dip Galvanized (BS EN ISO 1461)',
       rail: '100×50×5 RHS (CL at 275mm, top at 300mm above concrete parapet)',
-      baseplate: '160×180×25 thk · 4× M16 S.S. bolts (180mm min embed)',
-      notes: 'Max post spacing 3000mm; end rail sealed with 10mm plate sloped over 2800mm; traffic face aligned with top edge of concrete parapet.',
+      baseplate: '180×160×25 thk · 4× M16 S.S. bolts (180mm min embed)',
+      notes: 'Max post spacing 3000mm; rail end sealed with 10mm welded plate abutting a raised concrete end block (300mm flat + 2800mm ramp).',
     },
     params: [
       { key: 'bays', label: 'Number of Bays', type: 'range', min: 1, max: 4, step: 1, default: 2, unit: 'bays' },
       { key: 'postSpacing', label: 'Post Spacing', type: 'range', min: 1000, max: 3000, step: 250, default: 2500, unit: 'mm' },
-      { key: 'includeSlopedEnd', label: 'Sloped Terminal End (2800mm)', type: 'toggle', default: true },
+      { key: 'includeSlopedEnd', label: 'Concrete End Block (300+2800mm)', type: 'toggle', default: true },
       { key: 'showConcreteWall', label: 'Show Concrete Parapet Base', type: 'toggle', default: true },
       { key: 'finish', label: 'Surface Finish', type: 'select', options: [{ value: 'galv', label: 'Hot-Dip Galvanized' }, { value: 'grey', label: 'Painted Grey (BS 18B19)' }], default: 'galv' },
     ],
@@ -1524,13 +1667,16 @@ export const PARAPET_MODELS = [
       const bracketGapZ = 55; // twin lug bracket gap (Plan C-C / Detail Y)
       const railCenterZ = postFrontZ + bracketGapZ + railDepth / 2; // +130 (traffic face = +180)
 
-      const realEndLen = hasEnd ? 2800 : 300;
+      const endFlatLen = 300;
+      const endRampLen = 2800;
+      const endJointGap = 25;
+      const realEndLen = hasEnd ? endJointGap + endFlatLen + endRampLen : 0;
       const leftOverhang = 300;
       const spanLen = bays * S;
-      const startX = -(spanLen + (hasEnd ? realEndLen - 300 : 0)) / 2;
+      const startX = -(spanLen + realEndLen) / 2;
       const railStartX = startX - leftOverhang;
-      const railFlatEndX = startX + spanLen + 300;
-      const totalRailEndX = hasEnd ? startX + spanLen + realEndLen : railFlatEndX;
+      const railFlatEndX = startX + spanLen + 300; // steel rail stops 300mm past last post CL
+      const totalRailEndX = hasEnd ? railFlatEndX + realEndLen : railFlatEndX;
       const totalL = totalRailEndX - railStartX;
 
       for (let i = 0; i <= bays; i++) {
@@ -1583,7 +1729,7 @@ export const PARAPET_MODELS = [
         });
       }
 
-      // Horizontal 100×50×5 RHS rail
+      // Horizontal 100×50×5 RHS rail (stops straight — NEVER bent down!)
       const flatLen = railFlatEndX - railStartX;
       addMesh(group, createHollowRhsGeoX(flatLen, railH, railDepth, 5), mat, {
         x: mm(railStartX + flatLen / 2),
@@ -1594,30 +1740,30 @@ export const PARAPET_MODELS = [
         dimsMm: `${Math.round(flatLen)} × 100 × 50 mm`,
       });
 
-      // Exact 2800mm sloped end terminal dropping to concrete parapet top
+      // 10mm steel end plate welded all round and ground flat at the rail termination
+      createBoxMm(group, 10, railH, railDepth, mat, {
+        x: mm(railFlatEndX + 5),
+        y: mm(railCL),
+        z: mm(railCenterZ),
+        name: 'end_seal_plate',
+        label: '10 mm Sealed End Plate (SSD 143)',
+        dimsMm: '100 × 50 × 10 mm thk (welded & ground flat)',
+      });
+
+      // Authentic SSD 143 Monolithic Concrete End Block (25mm joint -> 300mm flat crest -> 2800mm concrete ramp)
       if (hasEnd) {
-        const dropStart = new THREE.Vector3(mm(railFlatEndX), mm(railCL), mm(railCenterZ));
-        const dropEnd = new THREE.Vector3(mm(totalRailEndX), mm(wallH + 25), mm(railCenterZ));
-        const dir = new THREE.Vector3().subVectors(dropEnd, dropStart);
-        const dropLen = dir.length();
-        const mid = new THREE.Vector3().addVectors(dropStart, dropEnd).multiplyScalar(0.5);
-        const endGeo = createHollowRhsGeoX(dropLen * 1000, railH, railDepth, 5);
-        const endMesh = addMesh(group, endGeo, mat, {
-          x: mid.x,
-          y: mid.y,
-          z: mid.z,
-          name: 'sloped_terminal_rail',
-          label: '2800 mm Sloped End Rail (SSD 143)',
-          dimsMm: `2800 mm run × 100 × 50 mm RHS`,
+        const blockStartX = railFlatEndX + endJointGap;
+        const blockGeo = createSSD143ConcreteEndBlockGeo(endFlatLen, endRampLen, 308, 370);
+        const blockMesh = addMesh(group, blockGeo, mats.concreteExposed, {
+          x: mm(blockStartX),
+          y: mm(wallH - 8), // extends 8mm into 2% sloped top surface so rear face sits 100% seamless with zero gap
+          z: mm(180),       // flush with traffic face of concrete wall & steel rail
+          name: 'concrete_end_block',
+          label: 'Concrete End Block (SSD 143 Front Elevation)',
+          dimsMm: '3100 × 370 × 300 mm (300 flat + 2800 ramp)',
+          materialName: 'Grade 40/20 Reinforced Concrete Parapet',
         });
-        endMesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize());
-        createBoxMm(group, 10, 50, 100, mat, {
-          x: mm(totalRailEndX),
-          y: mm(wallH + 25),
-          z: mm(railCenterZ),
-          name: 'end_seal_plate',
-          label: '10 mm Sealed End Plate (SSD 143)',
-        });
+        blockMesh.receiveShadow = true;
       }
 
       if (showWall) {
@@ -1643,7 +1789,7 @@ export const PARAPET_MODELS = [
       return {
         group,
         dimensionsMm: { length: totalL, width: showWall ? 633 : 200, height: wallH + 300 },
-        summary: `SSD 143 · ${bays}×${S}mm bays · 300mm Steel Top Rail (100×50×5 RHS)${hasEnd ? ' + 2800mm Sloped End' : ''}`,
+        summary: `SSD 143 · ${bays}×${S}mm bays · 300mm Steel Top Rail (100×50×5 RHS)${hasEnd ? ' + Concrete End Block' : ''}`,
       };
     },
   },
