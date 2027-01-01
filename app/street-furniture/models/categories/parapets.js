@@ -2488,14 +2488,21 @@ export const PARAPET_MODELS = [
 
       const transLen = hasEndTrans ? 3000 : 0;
       const overhang = 500;
+      const endTransOverhang = 300;
       const spanLen = bays * S;
       const startX = -(spanLen + transLen) / 2;
+      const lastFullPostX = startX + spanLen;
+      const endTransPostX = lastFullPostX + transLen;
       const totalRailStart = startX - overhang;
-      const totalRailEnd = hasEndTrans ? startX + spanLen : startX + spanLen + overhang;
-      const totalL = (startX + spanLen + (hasEndTrans ? transLen : overhang)) - totalRailStart;
+      const lowerRailEnd = hasEndTrans ? endTransPostX + endTransOverhang : lastFullPostX + overhang;
+      const totalRailEnd = hasEndTrans ? lastFullPostX : lastFullPostX + overhang;
+      const totalL = lowerRailEnd - totalRailStart;
 
-      // Full-height 152×152×37 UC posts + exact Elevation E/G trapezoidal stiffener plates + 410×430×40 baseplates + 8×M30 S.S. bolts
+      // Full-height 152×152×37 UC posts (Section D: 1380mm top) + optional SSD 165 Section C 3-rail post (995mm top)
+      // + exact Elevation E/G trapezoidal stiffener plates + 410×430×40 baseplates + 8×M30 S.S. bolts
       const ucGeo = createUCProfileGeoY(postH, ucWidth, ucDepth, flangeThk, 8.0);
+      const postHC = 995 - 8; // 987 + 8mm cap = 995mm flush w/ top of Rail 3 (SSD 165 Section C)
+      const ucGeoC = hasEndTrans ? createUCProfileGeoY(postHC, ucWidth, ucDepth, flangeThk, 8.0) : null;
       const makeTrapezoidPlateX = (ptsMm, thkMm = 10) => {
         const s = new THREE.Shape();
         ptsMm.forEach(([x, y], idx) => {
@@ -2513,14 +2520,23 @@ export const PARAPET_MODELS = [
       const frontStiffLeftGeo = makeTrapezoidPlateX([[-150, 0], [-4, 0], [-4, 315], [-65, 315], [-65, 260]], 10);
       const frontStiffRightGeo = makeTrapezoidPlateX([[4, 0], [150, 0], [65, 260], [65, 315], [4, 315]], 10);
 
+      const postEntries = [];
       for (let i = 0; i <= bays; i++) {
-        const px = startX + i * S;
-        addMesh(group, ucGeo, mat, {
+        postEntries.push({ i, px: startX + i * S, isSectionC: false, pH: postH });
+      }
+      if (hasEndTrans) {
+        postEntries.push({ i: bays + 1, px: endTransPostX, isSectionC: true, pH: postHC });
+      }
+
+      for (const { i, px, isSectionC, pH } of postEntries) {
+        addMesh(group, isSectionC ? ucGeoC : ucGeo, mat, {
           x: mm(px),
           y: mm(bpTopY),
-          name: `pdn_uc_post_${i}`,
-          label: '152×152×37 kg/m UC Post — S355J0 (SSD 164)',
-          dimsMm: `154.4 × 161.8 × ${postH} mm`,
+          name: isSectionC ? 'ssd165_section_c_post' : `pdn_uc_post_${i}`,
+          label: isSectionC
+            ? '152×152×37 kg/m UC Post — Section C (SSD 165)'
+            : '152×152×37 kg/m UC Post — S355J0 (SSD 164)',
+          dimsMm: `154.4 × 161.8 × ${pH} mm`,
           materialName: 'Grade S355J0 UC · Hot-Dip Galvanized',
         });
         // Elevation G: 10mm trapezoidal stiffener welded flat to rear (-Z) outer flange face
@@ -2552,36 +2568,36 @@ export const PARAPET_MODELS = [
           dimsMm: '146→61 × 315 × 10 mm thk',
           materialName: 'Grade S355J0 Mild Steel · Hot-Dip Galvanized',
         });
-        // 8 thk post capping flush w/ top of 4th rail (bpTopY + 1380)
+        // 8 thk post capping flush w/ top of top rail (bpTopY + 1380 for Sec. D, bpTopY + 995 for Sec. C)
         createBoxMm(group, ucWidth, 8, ucDepth, mat, {
           x: mm(px),
-          y: mm(bpTopY + postH + 4),
+          y: mm(bpTopY + pH + 4),
           name: `post_cap_${i}`,
           label: '8 thk Post Capping Plate',
         });
-        // Plan C: 130×130×8 top horizontal gusset (80mm over post + 50mm welded onto Rail 4 top)
-        const rail4TopY = railYs[3] + 50;
+        // Plan C: 130×130×8 top horizontal gusset (80mm over post + 50mm welded onto top rail)
+        const topRailTopY = railYs[isSectionC ? 2 : 3] + 50;
         const topGussetCenterZ = postFrontZ + 8 + 50 - 65; // spans [+8.9 .. +138.9]
         createBoxMm(group, 130, 8, 130, mat, {
           x: mm(px),
-          y: mm(rail4TopY + 4),
+          y: mm(topRailTopY + 4),
           z: mm(topGussetCenterZ),
           name: `top_gusset_${i}`,
-          label: '130×130×8 Top Gusset Plate (Plan C, SSD 164)',
+          label: `130×130×8 Top Gusset Plate (Plan C, ${isSectionC ? 'SSD 165' : 'SSD 164'})`,
           dimsMm: '130 × 130 × 8 mm thk',
         });
         const topBoltZ = topGussetCenterZ - 65 + 30;
         for (const bx of [-33, 33]) {
           createCylMm(group, 13.8, 13.8, 10, mats.stainlessSteel, {
             x: mm(px + bx),
-            y: mm(rail4TopY + 13),
+            y: mm(topRailTopY + 13),
             z: mm(topBoltZ),
             name: 'top_gusset_m16_head',
             label: 'M16×50 S.S. Bolt (Plan C, SSD 164)',
           }, 6);
           createCylMm(group, 8, 8, 36, mats.stainlessSteel, {
             x: mm(px + bx),
-            y: mm(rail4TopY - 4),
+            y: mm(topRailTopY - 4),
             z: mm(topBoltZ),
             name: 'top_gusset_m16_shank',
             label: 'M16×50 S.S. Bolt (Plan C, SSD 164)',
@@ -2613,33 +2629,49 @@ export const PARAPET_MODELS = [
             dimsMm: '130 × 50 × 8 mm thk',
           });
         }
-        // Rail 2 & Rail 3: 240×130×8 gussets + 4× M16×45 bolts each (Elev. B)
+        // Rail 2 & Rail 3: 240×130×8 gussets + 4× M16×45 bolts each (on Sec. C, Rail 3 is top rail so 170×130×8 flush w/ top)
         for (const rIdx of [1, 2]) {
-          createBoxMm(group, 130, 240, 8, mat, {
-            x: mm(px),
-            y: mm(railYs[rIdx]),
-            z: mm(postFrontZ + 4),
-            name: `rail${rIdx + 1}_gusset`,
-            label: '240×130×8 Rail Gusset Plate — S355J0 (Elev. B)',
-            dimsMm: '130 × 240 × 8 mm thk',
-          });
-          for (const bx of [-33, 33]) {
-            for (const dy of [-85, 85]) {
-              addHorizontalGussetBolt(group, px + bx, railYs[rIdx] + dy, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
+          if (isSectionC && rIdx === 2) {
+            createBoxMm(group, 130, 170, 8, mat, {
+              x: mm(px),
+              y: mm(railYs[2] - 35),
+              z: mm(postFrontZ + 4),
+              name: 'rail3_gusset',
+              label: '170×130×8 Rail Gusset Plate — S355J0 (SSD 165 Sec. C)',
+              dimsMm: '130 × 170 × 8 mm thk',
+            });
+            for (const bx of [-33, 33]) {
+              addHorizontalGussetBolt(group, px + bx, railYs[2] - 85, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (SSD 165 Sec. C)');
+            }
+          } else {
+            createBoxMm(group, 130, 240, 8, mat, {
+              x: mm(px),
+              y: mm(railYs[rIdx]),
+              z: mm(postFrontZ + 4),
+              name: `rail${rIdx + 1}_gusset`,
+              label: '240×130×8 Rail Gusset Plate — S355J0 (Elev. B)',
+              dimsMm: '130 × 240 × 8 mm thk',
+            });
+            for (const bx of [-33, 33]) {
+              for (const dy of [-85, 85]) {
+                addHorizontalGussetBolt(group, px + bx, railYs[rIdx] + dy, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
+              }
             }
           }
         }
-        // Rail 4 (Top): 170×130×8 gusset (flush w/ top, 70mm below) + 2× M16×45 bolts (Elev. B)
-        createBoxMm(group, 130, 170, 8, mat, {
-          x: mm(px),
-          y: mm(railYs[3] - 35),
-          z: mm(postFrontZ + 4),
-          name: 'rail4_gusset',
-          label: '170×130×8 Rail Gusset Plate — S355J0 (Elev. B)',
-          dimsMm: '130 × 170 × 8 mm thk',
-        });
-        for (const bx of [-33, 33]) {
-          addHorizontalGussetBolt(group, px + bx, railYs[3] - 85, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
+        // Rail 4 (Top on Sec. D only): 170×130×8 gusset (flush w/ top, 70mm below) + 2× M16×45 bolts (Elev. B)
+        if (!isSectionC) {
+          createBoxMm(group, 130, 170, 8, mat, {
+            x: mm(px),
+            y: mm(railYs[3] - 35),
+            z: mm(postFrontZ + 4),
+            name: 'rail4_gusset',
+            label: '170×130×8 Rail Gusset Plate — S355J0 (Elev. B)',
+            dimsMm: '130 × 170 × 8 mm thk',
+          });
+          for (const bx of [-33, 33]) {
+            addHorizontalGussetBolt(group, px + bx, railYs[3] - 85, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
+          }
         }
 
         // Bedding mortar + 410×430×40 baseplate (Section J)
@@ -2690,16 +2722,19 @@ export const PARAPET_MODELS = [
       }
 
       // 4 Nos. 150×100×5 RHS Horizontal Rails (100 tall × 150 deep)
-      const mainRailLen = totalRailEnd - totalRailStart;
-      const mainRailMidX = (totalRailStart + totalRailEnd) / 2;
+      // Per SSD 165: lower 3 rails continue straight horizontally through Section C post;
+      // only Rail 4 (top) drops at 1:3 slope starting 500 mm past Section D post to land on Rail 3 mid-bay.
       for (let rIdx = 0; rIdx < railYs.length; rIdx++) {
-        addMesh(group, createHollowRhsGeoX(mainRailLen, 100, 150, 5), mat, {
-          x: mm(mainRailMidX),
+        const rStart = totalRailStart;
+        const rEnd = rIdx < 3 ? lowerRailEnd : totalRailEnd;
+        const rLen = rEnd - rStart;
+        addMesh(group, createHollowRhsGeoX(rLen, 100, 150, 5), mat, {
+          x: mm((rStart + rEnd) / 2),
           y: mm(railYs[rIdx]),
           z: mm(railCenterZ),
           name: `pdn_rhs_rail_${rIdx}`,
           label: '150×100×5 RHS Parapet Rail — S355J0H (SSD 164)',
-          dimsMm: `${Math.round(mainRailLen)} × 150 × 100 mm`,
+          dimsMm: `${Math.round(rLen)} × 150 × 100 mm`,
           materialName: 'Grade S355J0H RHS · Hot-Dip Galvanized',
         });
       }
@@ -2723,48 +2758,71 @@ export const PARAPET_MODELS = [
         sMesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize());
       }
 
-      // Optional SSD 165 End Transition Bay (drops from 1380mm 4-rail down to 960mm 3-rail end)
+      // Optional SSD 165 End Transition Bay (Detail 2):
+      // Rail 4 runs 500 mm horizontally past last full-height UC post (Sec. D), then drops at 1:3 slope
+      // to terminate flush on top of Rail 3 mid-bay between Sec. D and Sec. C posts (1339..1655 mm past Sec. D).
       if (hasEndTrans) {
-        const x0 = startX + spanLen;
-        const x1 = x0 + transLen;
-        const endPostH = 960;
-        const endPostYs = [bpTopY + 265, bpTopY + 585, bpTopY + 935];
-        // Transition end post (120×120×12.5 SHS per SSD 165 Section B)
-        createBoxMm(group, 120, endPostH, 120, mat, {
-          x: mm(x1),
-          y: mm(bpTopY + endPostH / 2),
-          name: 'ssd165_end_post',
-          label: '120×120×12.5 SHS Transition Post (SSD 165)',
-          dimsMm: `120 × 120 × ${endPostH} mm`,
-        });
-        createBoxMm(group, 360, bpH, 360, mat, {
-          x: mm(x1),
-          y: mm(beddingH + bpH / 2),
-          name: 'ssd165_end_bp',
-          label: 'Transition Base Plate (SSD 165)',
-        });
-        // Sloped top 3 rails dropping to match SSD 141-B heights + lower rail terminating at end post
-        const targets = [endPostYs[0], endPostYs[1], endPostYs[2], endPostYs[2]];
-        for (let r = 0; r < 4; r++) {
-          const pA = new THREE.Vector3(mm(x0), mm(railYs[r]), mm(railCenterZ));
-          const pB = new THREE.Vector3(mm(x1), mm(targets[r]), mm(railCenterZ));
-          const dir = new THREE.Vector3().subVectors(pB, pA);
-          const rLen = dir.length();
-          const mid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
-          const rGeo = createHollowRhsGeoX(rLen * 1000, r === 3 ? 80 : 100, 150, 5);
-          const rMesh = addMesh(group, rGeo, mat, {
-            x: mid.x,
-            y: mid.y,
-            z: mid.z,
-            name: `ssd165_trans_rail_${r}`,
-            label: 'Transition Rail (SSD 165)',
+        const x0 = lastFullPostX;
+        const yTop4 = railYs[3] + 50; // bpTopY + 1380
+        const yBot4 = railYs[3] - 50; // bpTopY + 1280
+        const yTop3 = railYs[2] + 50; // bpTopY + 995
+        const kneeDx = 500; // per SSD 165 Detail 2
+        const xKnee = x0 + kneeDx;
+        const slope = 1 / 3; // 1 vertical : 3 horizontal per Detail 2
+        const alpha = Math.atan(slope);
+        // Miter bisector keeps exact 100.0 mm perpendicular RHS height along both horizontal and 1:3 legs
+        const miterOff = 100 * Math.tan(alpha / 2); // ~16.23 mm
+        const xBotKnee = xKnee - miterOff;
+        const xTopFoot = xKnee + (yTop4 - yTop3) / slope; // x0 + 500 + 3*385 = x0 + 1655 (Detail 4)
+        const xBotFoot = xTopFoot - 100 * Math.sqrt(10); // x0 + 1338.77 (Detail 3)
+
+        const makeRailSidePolyX = (ptsXYMm, depthZMm = 150) => {
+          const s = new THREE.Shape();
+          ptsXYMm.forEach(([x, y], idx) => {
+            if (idx === 0) s.moveTo(mm(x), mm(y));
+            else s.lineTo(mm(x), mm(y));
           });
-          rMesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize());
-        }
+          s.closePath();
+          const geo = new THREE.ExtrudeGeometry(s, { depth: mm(depthZMm), bevelEnabled: false });
+          geo.translate(0, 0, -mm(depthZMm / 2));
+          return geo;
+        };
+
+        // 500 mm horizontal mitered stub past Section D post
+        addMesh(group, makeRailSidePolyX([
+          [x0, yBot4],
+          [xBotKnee, yBot4],
+          [xKnee, yTop4],
+          [x0, yTop4],
+        ], 150), mat, {
+          x: 0,
+          y: 0,
+          z: mm(railCenterZ),
+          name: 'ssd165_rail4_stub',
+          label: 'Rail 4 Horizontal Stub — 500 mm (SSD 165 Detail 2)',
+          dimsMm: '500 × 150 × 100 mm (mitered end)',
+          materialName: 'Grade S355J0H RHS · Hot-Dip Galvanized',
+        });
+
+        // 1:3 sloped top rail drop landing flush on top of Rail 3 mid-bay
+        addMesh(group, makeRailSidePolyX([
+          [xBotKnee, yBot4],
+          [xBotFoot, yTop3],
+          [xTopFoot, yTop3],
+          [xKnee, yTop4],
+        ], 150), mat, {
+          x: 0,
+          y: 0,
+          z: mm(railCenterZ),
+          name: 'ssd165_rail4_drop',
+          label: '1:3 Sloped Rail 4 Drop to Rail 3 (SSD 165 Detail 2–4)',
+          dimsMm: '1:3 slope · 150 × 100 × 5 RHS (lands mid-bay)',
+          materialName: 'Grade S355J0H RHS · Hot-Dip Galvanized',
+        });
       }
 
       // 600mm min concrete edge plinth (SSD 164 Section J)
-      addConcretePlinth(group, totalL + 300, 620, 460, mats, {
+      addConcretePlinth(group, totalL + (hasEndTrans ? 500 : 300), 620, 460, mats, {
         zCenterMm: 30,
         label: 'Concrete Edge Plinth (≥600 mm wide, SSD 164)',
       });
@@ -2772,7 +2830,7 @@ export const PARAPET_MODELS = [
       return {
         group,
         dimensionsMm: { length: totalL, width: 620, height: bpTopY + postH + 20 },
-        summary: `SSD 164(1) · L3 PDN · ${bays}×${S}mm bays · 4×150×100×5 RHS${hasStruts ? ' + Strut' : ''}${hasEndTrans ? ' + SSD 165 End' : ''}`,
+        summary: `SSD 164(1) · L3 PDN · ${bays}×${S}mm bays · 4×150×100×5 RHS${hasStruts ? ' + Strut' : ''}${hasEndTrans ? ' + SSD 165 Mid-Bay Drop' : ''}`,
       };
     },
   },
