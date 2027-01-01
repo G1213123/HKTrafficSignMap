@@ -929,18 +929,23 @@ function addVehicleMeshInfillPanel(group, xStartMm, xEndMm, heightMm, zFaceMm, r
  * Adds a typical concrete vehicle parapet wall profile (for SSD 143 / SSD 144 top rails & SSD 161 Type PEN).
  * Profile sits in YZ plane: traffic face at +Z, bottom at y = -wallHeightMm (below baseplate top y = 0).
  */
-function createPENConcreteWallGeo(lengthMm, concreteHeightMm = 800, topThickMm = 370, topSlopePct = 10) {
+function createPENConcreteWallGeo(lengthMm, concreteHeightMm = 800, topThickMm = 370, topSlopePct = 10, chamferMm = 20) {
   // SSD 161(1) / SSD 143 / SSD 144 Section A exact profile:
-  // Top traffic edge at (0, 0), falling away from traffic at topSlopePct%.
-  // Upper straight batter: (0, 0) -> B(53, -500).
-  // Lower straight kerb slope: B(53, -500) -> C(53 + 0.7*(H-500), -H) (i.e. (263, -800) at H=800).
-  // True circular R250 fillet tangent to both straight slopes at B.
-  const yTopRear = -Math.round((topThickMm * topSlopePct) / 100);
+  // topSlopePct > 0: falls TOWARD traffic (+Z) — e.g. +10% on SSD 161 (rear high at y=0, traffic low at y=-37).
+  // topSlopePct < 0: falls AWAY from traffic (-Z) — e.g. -2% on SSD 143/144 (traffic high at y=0, rear low at y=-7.4).
+  // Both top corners carry a 20×20 mm chamfer (Section A).
+  // Upper straight batter drops 500 mm tapering +53 mm toward traffic; lower kerb slope drops at 210/300 to deck;
+  // true circular R250 fillet tangent to both straight slopes.
+  const absDrop = (topThickMm * Math.abs(topSlopePct)) / 100;
+  const yTopRear = topSlopePct >= 0 ? 0 : -absDrop;
+  const yTopFront = topSlopePct >= 0 ? -absDrop : 0;
+  const yTopAtZ = (z) => yTopFront + ((yTopRear - yTopFront) * (-z)) / topThickMm;
+
   const lowerH = Math.max(50, concreteHeightMm - 500);
   const zToe = 53 + lowerH * (210 / 300);
   const rFillet = 250;
 
-  const pA = new THREE.Vector2(0, 0);
+  const pA = new THREE.Vector2(0, yTopFront);
   const pB = new THREE.Vector2(53, -500);
   const pC = new THREE.Vector2(zToe, -concreteHeightMm);
   const u = new THREE.Vector2().subVectors(pA, pB).normalize();
@@ -959,6 +964,14 @@ function createPENConcreteWallGeo(lengthMm, concreteHeightMm = 800, topThickMm =
   while (delta > Math.PI) delta -= Math.PI * 2;
   while (delta < -Math.PI) delta += Math.PI * 2;
 
+  const c = Math.max(0, Math.min(chamferMm, 40));
+  const batterDx = pB.x - pA.x;
+  const batterDy = pB.y - pA.y;
+  const batterLen = Math.hypot(batterDx, batterDy) || 1;
+  const pFrontChamferBot = c > 0
+    ? new THREE.Vector2(pA.x + (batterDx / batterLen) * c, pA.y + (batterDy / batterLen) * c)
+    : pA.clone();
+
   const scaled = new THREE.Shape();
   scaled.moveTo(mm(-topThickMm), mm(-concreteHeightMm));
   scaled.lineTo(mm(zToe), mm(-concreteHeightMm));
@@ -968,8 +981,15 @@ function createPENConcreteWallGeo(lengthMm, concreteHeightMm = 800, topThickMm =
     const a = aStart + delta * (i / arcSegs);
     scaled.lineTo(mm(pO.x + rFillet * Math.cos(a)), mm(pO.y + rFillet * Math.sin(a)));
   }
-  scaled.lineTo(mm(pA.x), mm(pA.y));
-  scaled.lineTo(mm(-topThickMm), mm(yTopRear));
+  scaled.lineTo(mm(pFrontChamferBot.x), mm(pFrontChamferBot.y));
+  if (c > 0) {
+    scaled.lineTo(mm(-c), mm(yTopAtZ(-c)));
+    scaled.lineTo(mm(-topThickMm + c), mm(yTopAtZ(-topThickMm + c)));
+    scaled.lineTo(mm(-topThickMm), mm(yTopRear - c));
+  } else {
+    scaled.lineTo(mm(pA.x), mm(pA.y));
+    scaled.lineTo(mm(-topThickMm), mm(yTopRear));
+  }
   scaled.closePath();
 
   const rawGeo = new THREE.ExtrudeGeometry(scaled, {
@@ -978,10 +998,10 @@ function createPENConcreteWallGeo(lengthMm, concreteHeightMm = 800, topThickMm =
   });
   rawGeo.rotateY(-Math.PI / 2);
   rawGeo.translate(mm(lengthMm / 2), 0, 0);
-  // Smooth only across the ~1.5° R250 arc steps while keeping sharp wall edges crisp
+  // Smooth only across the ~1.5° R250 arc steps while keeping top chamfers and wall corners crisp
   const geo = toCreasedNormals(rawGeo, THREE.MathUtils.degToRad(25));
   rawGeo.dispose();
-  geo.userData = { pT1, pT2, pO, rFillet, zToe };
+  geo.userData = { pT1, pT2, pO, rFillet, zToe, yTopRear, yTopFront, chamferMm: c, topSlopePct };
   return geo;
 }
 
@@ -1890,7 +1910,7 @@ export const PARAPET_MODELS = [
       const showWall = Boolean(params.showConcreteWall);
 
       const wallH = showWall ? 800 : 0;
-      const beddingH = 15;
+      const beddingH = 12;
       const bpH = 25;
       const bpTopY = wallH + beddingH + bpH;
       const postH = 255; // bpTopY (wallH+40) + 255 + 5 cap plate = wallH + 300mm exact!
@@ -1928,9 +1948,10 @@ export const PARAPET_MODELS = [
           name: `post_cap_${i}`,
           label: '90×50×5 Welded Top Plate',
         });
-        createBoxMm(group, 200, beddingH, 180, mats.mortarBed, {
+        const bedSink = showWall ? 6 : 0;
+        createBoxMm(group, 200, beddingH + bedSink, 180, mats.mortarBed, {
           x: mm(px),
-          y: mm(wallH + beddingH / 2),
+          y: mm(wallH + (beddingH - bedSink) / 2),
           name: `bedding_${i}`,
           label: 'Grout Bedding (10–30 mm, SSD 143)',
         });
@@ -2001,8 +2022,8 @@ export const PARAPET_MODELS = [
       }
 
       if (showWall) {
-        // Traffic face of concrete parapet aligned flush with rail front face (+180mm per Note 17, 2% top fall)
-        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, 2);
+        // Traffic face of concrete parapet aligned flush with rail front face (+180mm per Note 17, 2% top fall away from traffic)
+        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, -2, 20);
         const wallMesh = addMesh(group, wallGeo, mats.concreteExposed, {
           x: mm((railStartX + totalRailEndX) / 2),
           y: mm(wallH),
@@ -2059,7 +2080,7 @@ export const PARAPET_MODELS = [
       const showWall = Boolean(params.showConcreteWall);
 
       const wallH = showWall ? 800 : 0;
-      const beddingH = 15;
+      const beddingH = 12;
       const bpH = 18; // exact Typical Section: 18mm thick baseplate
       const bpTopY = wallH + beddingH + bpH;
       const postH = 272; // 18 + 272 = 290mm total from baseplate bottom
@@ -2114,9 +2135,10 @@ export const PARAPET_MODELS = [
         });
 
         // Bedding mortar + 200mm deep × 18mm thick baseplate centered at z=0
-        createBoxMm(group, bpX + 20, beddingH, 220, mats.mortarBed, {
+        const bedSink = showWall ? 6 : 0;
+        createBoxMm(group, bpX + 20, beddingH + bedSink, 220, mats.mortarBed, {
           x: mm(px),
-          y: mm(wallH + beddingH / 2),
+          y: mm(wallH + (beddingH - bedSink) / 2),
           z: 0,
           name: `bedding_${i}`,
           label: 'Grout Bedding (SSD 144)',
@@ -2201,8 +2223,8 @@ export const PARAPET_MODELS = [
       }
 
       if (showWall) {
-        // Align traffic face of concrete wall flush with elliptical rail nose (+142mm per Note 8, 2% top fall)
-        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, 2);
+        // Align traffic face of concrete wall flush with elliptical rail nose (+142mm per Note 8, 2% top fall away from traffic)
+        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, -2, 20);
         addMesh(group, wallGeo, mats.concreteExposed, {
           x: mm((railStartX + totalRailEndX) / 2),
           y: mm(wallH),
@@ -2257,9 +2279,9 @@ export const PARAPET_MODELS = [
       const showJoint = Boolean(params.showConcreteJoint);
 
       const wallH = 800;
-      const beddingH = 20;
+      const beddingH = 3; // rear wall top at z=-262 is wallH-7 -> 803 - 793 = 10mm MIN bedding per Section A!
       const bpH = 25;
-      const bpTopY = wallH + beddingH + bpH; // 845mm
+      const bpTopY = wallH + beddingH + bpH; // 828mm
       const railYs = [bpTopY + 265, bpTopY + 615]; // 100×100×8 SHS: 215..315, 565..665 (top = 1510mm)
       const postH = 657; // post cap (8mm) top sits flush with top of upper rail (bpTopY + 665 = 1510mm)
       const zTraffic = 38; // concrete parapet top traffic face = rail front face
@@ -2390,13 +2412,30 @@ export const PARAPET_MODELS = [
           addHorizontalGussetBolt(group, px + bx, railYs[1] - 85, postFrontZ - 6.8, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 161)');
         }
 
-        // Bedding mortar (fills 10% crossfall wedge cleanly under baseplate) + 500(X)×250(Z)×25 baseplate (Section D)
-        createBoxMm(group, 520, beddingH + 26, 270, mats.mortarBed, {
+        // Exact tapered cement/sand grout bedding following the 10% crossfall (10mm min at rear baseplate edge)
+        const zRearWall = zTraffic - 370;
+        const yWallAtZ = (z) => wallH - 0.1 * (z - zRearWall);
+        const yBpBot = wallH + beddingH;
+        const mBackTop = bpBackZ;
+        const mFrontTop = bpFrontZ;
+        const mBackBot = bpBackZ - 12;
+        const mFrontBot = bpFrontZ + 14;
+        const mShape = new THREE.Shape();
+        mShape.moveTo(mm(mBackBot), mm(yWallAtZ(mBackBot) - 0.5));
+        mShape.lineTo(mm(mFrontBot), mm(yWallAtZ(mFrontBot) - 0.5));
+        mShape.lineTo(mm(mFrontTop), mm(yBpBot));
+        mShape.lineTo(mm(mBackTop), mm(yBpBot));
+        mShape.closePath();
+        const mortarGeo = new THREE.ExtrudeGeometry(mShape, { depth: mm(516), bevelEnabled: false });
+        mortarGeo.rotateY(-Math.PI / 2);
+        mortarGeo.translate(mm(258), 0, 0);
+        addMesh(group, mortarGeo, mats.mortarBed, {
           x: mm(px),
-          y: mm(wallH + beddingH / 2 - 13),
-          z: mm(bpCenterZ),
+          y: 0,
+          z: 0,
           name: `bedding_${i}`,
-          label: 'Cement/Sand Grout Bedding (SSD 161)',
+          label: 'Cement/Sand Grout Bedding (10–30 mm tapered, SSD 161)',
+          dimsMm: '516 × 250→276 × 10 mm min (rear) tapered on 10% slope',
         });
         createBoxMm(group, 500, bpH, 250, mat, {
           x: mm(px),
