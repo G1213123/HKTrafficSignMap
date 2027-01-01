@@ -343,7 +343,7 @@ function addPedParapetBase(group, pxMm, baseType, mat, mats) {
         });
       }
     }
-    // Embedded anchor plates (2x 150x30x5)
+    // Embedded anchor plates (2x 150x30x5 along X) + 2x 130x10x5 tie plates along Z (SSD 71-B)
     for (const sz of [-50, 50]) {
       createBoxMm(group, 150, 5, 30, mats.galvanizedSteel, {
         x: mm(pxMm),
@@ -353,6 +353,18 @@ function addPedParapetBase(group, pxMm, baseType, mat, mats) {
         name: 'anchor_plate',
         label: 'Anchor Plate (SSD 71-B)',
         dimsMm: '150 × 30 × 5 mm thk',
+        materialName: 'Grade S275 Mild Steel · Galvanized',
+      });
+    }
+    for (const sx of [-50, 50]) {
+      createBoxMm(group, 10, 5, 130, mats.galvanizedSteel, {
+        x: mm(pxMm + sx),
+        y: mm(-190),
+        z: 0,
+        isFooting: true,
+        name: 'anchor_tie_plate',
+        label: 'Anchor Tie Plate (SSD 71-B)',
+        dimsMm: '130 × 10 × 5 mm thk',
         materialName: 'Grade S275 Mild Steel · Galvanized',
       });
     }
@@ -383,7 +395,7 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
   const hrZ = 20 + 50; // post front face (+20) + 50mm clearance to tube CL
   const tubeR = 20; // Ø40mm OD
 
-  // Main continuous rail with smooth R40 return ends back into parapet frame
+  // Main continuous rail with smooth R40 return ends back into end posts (Detail A)
   const pathPts = [
     [startXMm, hrY, 20],
     [startXMm, hrY, hrZ],
@@ -401,7 +413,7 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
 
   // Mounting brackets at every post (~1500mm c/c)
   for (const px of postXsMm) {
-    // 5mm thk stainless backing plate
+    // 5mm thk stainless backing plate flush on post front face (z = +20..+25)
     createBoxMm(group, 40, 70, 5, mats.stainlessSteel, {
       x: mm(px),
       y: mm(hrY - 55),
@@ -411,6 +423,18 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
       dimsMm: '40 × 70 × 5 mm thk',
       materialName: 'Grade 316 S33 Stainless Steel',
     });
+    // 2x M8 countersunk bolts through backing plate & post (Elevation D)
+    for (const dy of [-17.5, 17.5]) {
+      createCylMm(group, 6.5, 6.5, 4, mats.stainlessSteel, {
+        x: mm(px),
+        y: mm(hrY - 55 + dy),
+        z: mm(27),
+        rx: Math.PI / 2,
+        name: 'ssd102_m8_bolt',
+        label: 'M8 Countersunk S.S. Bolt (SSD 102-B)',
+        dimsMm: 'M8 Grade A4-70',
+      }, 10);
+    }
     // Ø10mm S.S. curved stem rod (horizontal + upward R20 bend into rail underside)
     const stemPts = [
       [px, hrY - 55, 25],
@@ -426,6 +450,109 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
       materialName: 'Grade 316 S33 Stainless Steel',
     });
   }
+}
+
+/**
+ * Twin horizontal welded lug bracket with vertical M16×52 S.S. bolt & nylon washer
+ * per SSD 141-B Detail 1 / Section C and SSD 143 Detail Y / Plan C-C.
+ * Spans z = [postFrontZ .. postFrontZ + gapZ] centered at xMm, yMm.
+ */
+function addRailPostLugBracket(group, xMm, yMm, postFrontZ, gapZ, mat, mats, drawingRef, { lugWidthX = 90 } = {}) {
+  const zMid = postFrontZ + gapZ / 2;
+  const tabThk = 10;
+  // Upper horizontal tab welded to post front face
+  createBoxMm(group, lugWidthX, tabThk, gapZ - 2, mat, {
+    x: mm(xMm),
+    y: mm(yMm + 8),
+    z: mm(postFrontZ + (gapZ - 2) / 2),
+    name: 'post_rail_lug_upper',
+    label: `Upper Slotted Bracket Lug (${drawingRef})`,
+    dimsMm: `${lugWidthX} × ${gapZ - 2} × ${tabThk} mm (40×18 slot)`,
+  });
+  // Nylon insulating washer separating post lug and rail lug
+  createCylMm(group, 15, 15, 3, mats.whiteBand, {
+    x: mm(xMm),
+    y: mm(yMm + 1.5),
+    z: mm(zMid),
+    name: 'lug_nylon_washer',
+    label: `Nylon Insulating Washer (${drawingRef})`,
+  }, 16);
+  // Lower horizontal tab welded to rail rear face
+  createBoxMm(group, lugWidthX, tabThk, gapZ - 2, mat, {
+    x: mm(xMm),
+    y: mm(yMm - 5),
+    z: mm(postFrontZ + gapZ - (gapZ - 2) / 2),
+    name: 'post_rail_lug_lower',
+    label: `Lower Bracket Lug (${drawingRef})`,
+    dimsMm: `${lugWidthX} × ${gapZ - 2} × ${tabThk} mm`,
+  });
+  // Vertical M16×52 S.S. hex bolt, washer & nut (axis = Y)
+  createCylMm(group, 13.8, 13.8, 10, mats.stainlessSteel, {
+    x: mm(xMm),
+    y: mm(yMm + 18),
+    z: mm(zMid),
+    name: 'rail_m16_head',
+    label: `M16×52 S.S. Rail Bolt Head (${drawingRef})`,
+    dimsMm: 'M16 × 52 mm (Grade A4-80)',
+  }, 6);
+  createCylMm(group, 8, 8, 52, mats.stainlessSteel, {
+    x: mm(xMm),
+    y: mm(yMm + 1.5),
+    z: mm(zMid),
+    name: 'rail_m16_shaft',
+    label: `M16×52 S.S. Bolt Shank (${drawingRef})`,
+  }, 10);
+  createCylMm(group, 13.8, 13.8, 13, mats.stainlessSteel, {
+    x: mm(xMm),
+    y: mm(yMm - 16.5),
+    z: mm(zMid),
+    name: 'rail_m16_nut',
+    label: `M16 S.S. Hex Nut (${drawingRef})`,
+  }, 6);
+}
+
+/**
+ * Adds a horizontal M16×45 bolt + nut + washers along the Z axis connecting gusset plate to UC post flange.
+ */
+function addHorizontalGussetBolt(group, xMm, yMm, flangeBackZ, gussetFrontZ, mats, label) {
+  const lenZ = gussetFrontZ - flangeBackZ + 22;
+  const zMid = (flangeBackZ + gussetFrontZ) / 2;
+  // Shank spanning both flange and gusset
+  createCylMm(group, 8, 8, lenZ, mats.stainlessSteel, {
+    x: mm(xMm),
+    y: mm(yMm),
+    z: mm(zMid),
+    rx: Math.PI / 2,
+    name: 'gusset_bolt_shank',
+    label,
+    dimsMm: 'M16 × 45 mm (Grade A4-80)',
+  }, 10);
+  // Head on rear face of UC flange
+  createCylMm(group, 13.8, 13.8, 10, mats.stainlessSteel, {
+    x: mm(xMm),
+    y: mm(yMm),
+    z: mm(flangeBackZ - 5),
+    rx: Math.PI / 2,
+    name: 'gusset_bolt_head',
+    label,
+  }, 6);
+  // Washer + hex nut on front face of gusset plate
+  createCylMm(group, 16, 16, 3, mats.whiteBand, {
+    x: mm(xMm),
+    y: mm(yMm),
+    z: mm(gussetFrontZ + 1.5),
+    rx: Math.PI / 2,
+    name: 'gusset_nylon_washer',
+    label: 'Nylon Insulating Washer',
+  }, 14);
+  createCylMm(group, 13.8, 13.8, 13, mats.stainlessSteel, {
+    x: mm(xMm),
+    y: mm(yMm),
+    z: mm(gussetFrontZ + 9.5),
+    rx: Math.PI / 2,
+    name: 'gusset_bolt_nut',
+    label,
+  }, 6);
 }
 
 /**
@@ -521,11 +648,11 @@ function addVehicleMeshInfillPanel(group, xStartMm, xEndMm, heightMm, zFaceMm, r
  * Adds a typical concrete vehicle parapet wall profile (for SSD 143 / SSD 144 top rails & SSD 161 Type PEN).
  * Profile sits in YZ plane: traffic face at +Z, bottom at y = -wallHeightMm (below baseplate top y = 0).
  */
-function createPENConcreteWallGeo(lengthMm, concreteHeightMm = 800, topThickMm = 370) {
-  // Exact SSD 161(1) Section A profile:
-  // Top surface y = 0 (traffic face corner at z = 0, rear at z = -370mm, 10% crossfall up toward traffic? Wait: falls AWAY from traffic!)
+function createPENConcreteWallGeo(lengthMm, concreteHeightMm = 800, topThickMm = 370, topSlopePct = 10) {
+  // SSD 161(1) / SSD 143 / SSD 144 Section A profile:
+  // Top surface y = 0 at traffic face corner (z = 0), falling away from traffic at topSlopePct%.
   // Traffic face drops 500mm tapering out +53mm to z = +53, then R250 concave curve transitioning to kerb edge at z = +263 (+53+210), y = -800.
-  const yTopRear = -Math.round(topThickMm * 0.1); // 10% fall away from traffic = ~37mm lower at rear
+  const yTopRear = -Math.round((topThickMm * topSlopePct) / 100);
   const shape = new THREE.Shape();
   // Shape coords: sx = -Z (rear = +topThick, traffic = 0 or negative), wait: easier to use sx = Z, then rotateY(-PI/2)
   shape.moveTo(-topThickMm, -concreteHeightMm);
@@ -645,8 +772,8 @@ export const PARAPET_MODELS = [
         // 3 Nos. M8 S.S. side bolts per post face
         for (const by of [200, H / 2 + 50, H - 100]) {
           if (i > 0) {
-            createCylMm(group, 6.5, 6.5, 16, mats.stainlessSteel, {
-              x: mm(px - 28),
+            createCylMm(group, 6.5, 6.5, 10, mats.stainlessSteel, {
+              x: mm(px - 36),
               y: mm(by),
               rz: Math.PI / 2,
               name: 'm8_bolt_left',
@@ -655,8 +782,8 @@ export const PARAPET_MODELS = [
             }, 8);
           }
           if (i < bays || hasEnd) {
-            createCylMm(group, 6.5, 6.5, 16, mats.stainlessSteel, {
-              x: mm(px + 28),
+            createCylMm(group, 6.5, 6.5, 10, mats.stainlessSteel, {
+              x: mm(px + 36),
               y: mm(by),
               rz: Math.PI / 2,
               name: 'm8_bolt_right',
@@ -712,7 +839,7 @@ export const PARAPET_MODELS = [
       }
 
       if (hasHandrail) {
-        addSSD102Handrail(group, startX + 20, startX + bays * K - 20, postXs, mats);
+        addSSD102Handrail(group, startX, startX + bays * K, postXs, mats);
       }
 
       return {
@@ -794,8 +921,8 @@ export const PARAPET_MODELS = [
 
         for (const by of [200, (H - 40) / 2 + 50, H - 140]) {
           if (i > 0) {
-            createCylMm(group, 6.5, 6.5, 16, mats.stainlessSteel, {
-              x: mm(px - 28),
+            createCylMm(group, 6.5, 6.5, 10, mats.stainlessSteel, {
+              x: mm(px - 36),
               y: mm(by),
               rz: Math.PI / 2,
               name: 'm8_bolt_left',
@@ -804,8 +931,8 @@ export const PARAPET_MODELS = [
             }, 8);
           }
           if (i < bays || hasEnd) {
-            createCylMm(group, 6.5, 6.5, 16, mats.stainlessSteel, {
-              x: mm(px + 28),
+            createCylMm(group, 6.5, 6.5, 10, mats.stainlessSteel, {
+              x: mm(px + 36),
               y: mm(by),
               rz: Math.PI / 2,
               name: 'm8_bolt_right',
@@ -905,7 +1032,7 @@ export const PARAPET_MODELS = [
       }
 
       if (hasHandrail) {
-        addSSD102Handrail(group, startX + 20, startX + bays * K - 20, postXs, mats);
+        addSSD102Handrail(group, startX, startX + bays * K, postXs, mats);
       }
 
       return {
@@ -959,7 +1086,9 @@ export const PARAPET_MODELS = [
       const bpTopY = beddingH + bpH; // 45mm above plinth top y=0
       const postH = 960; // top of post cap above baseplate top (per Section A: 265+320+350+25 = 960)
       const railYs = [bpTopY + 265, bpTopY + 585, bpTopY + 935]; // centers of 50mm high rails (240..290, 560..610, 910..960)
-      const railZCenter = 60 + 50; // post front (+60) + half of 100mm rail depth = +110 (traffic face = +160, drawing notes 156)
+      const postFrontZ = 60; // 120×120×6.3 SHS spans z=[-60..+60]
+      const bracketGapZ = 56; // 156 (post front face to traffic face) - 100 (rail depth) = 56mm bracket space
+      const railZCenter = postFrontZ + bracketGapZ + 50; // +166 (traffic face = +216)
 
       const endOverhang = hasEnd ? 750 : 400;
       const leftOverhang = 400;
@@ -969,7 +1098,7 @@ export const PARAPET_MODELS = [
       const railEndX = startX + spanLen + endOverhang;
       const totalL = railEndX - railStartX;
 
-      // Posts + 310×260×25 baseplates + 5×M24 S.S. bolts
+      // Posts + 310×260×25 baseplates + 5×M24 S.S. bolts (Section B)
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
         // 120×120×6.3 SHS post
@@ -989,55 +1118,52 @@ export const PARAPET_MODELS = [
           label: '120×120×6 Top Cap Plate',
           dimsMm: '120 × 120 × 6 mm thk',
         });
-        // Bedding mortar
+        // Bedding mortar (follows 310(X) × 260(Z) centered at z=+5mm per Section B)
         createBoxMm(group, 330, beddingH, 280, mats.mortarBed, {
           x: mm(px),
           y: mm(beddingH / 2),
+          z: mm(5),
           name: `bedding_${i}`,
           label: 'Cement/Sand Grout Bedding (SSD 141-B)',
           dimsMm: '330 × 280 × 20 mm (10–30 mm spec)',
         });
-        // 310×260×25 baseplate (310 along X? Section B shows 310 along Z, 260 along X)
-        createBoxMm(group, 260, bpH, 310, mat, {
+        // 310(X) × 260(Z) × 25 baseplate (Section B: 35|120|120|35 along X; 35|90|100|35 along Z -> z=[-125..+135])
+        createBoxMm(group, 310, bpH, 260, mat, {
           x: mm(px),
           y: mm(beddingH + bpH / 2),
+          z: mm(5),
           name: `base_plate_${i}`,
-          label: '310×260×25 Steel Base Plate (SSD 141-B)',
-          dimsMm: '260 × 310 × 25 mm thk',
+          label: '310×260×25 Steel Base Plate (SSD 141-B Section B)',
+          dimsMm: '310 × 260 × 25 mm thk',
         });
-        // 5 Nos. M24 S.S. holding down bolts (Section B: 3 rear + 2 front)
+        // 5 Nos. M24 S.S. holding down bolts (Section B: 2 rear at z=-90, 3 front at z=+100)
         const boltCoords = [
-          [-95, -120],
-          [0, -120],
-          [95, -120],
-          [-95, 120],
-          [95, 120],
+          [-120, -90],
+          [120, -90],
+          [-120, 100],
+          [0, 100],
+          [120, 100],
         ];
         for (const [bx, bz] of boltCoords) {
           addAnchorBoltSet(group, px + bx, bz, bpTopY, 275, 24, mats, {
-            label: 'M24 Holding Down Bolt (SSD 141-B)',
+            label: 'M24 Holding Down Bolt (SSD 141-B Section B)',
           });
         }
-        // Anchor plate embedded 250 min below plinth top
-        createBoxMm(group, 260, 6, 310, mats.galvanizedSteel, {
+        // Anchor plate embedded 250 min below plinth top (310×260×6 centered at z=+5)
+        createBoxMm(group, 310, 6, 260, mats.galvanizedSteel, {
           x: mm(px),
           y: mm(-250),
+          z: mm(5),
           isFooting: true,
           name: `anchor_plate_${i}`,
-          label: '260×310×6 Anchor Plate (SSD 141-B)',
-          dimsMm: '260 × 310 × 6 mm thk',
+          label: '310×260×6 Anchor Plate (SSD 141-B)',
+          dimsMm: '310 × 260 × 6 mm thk',
         });
-        // Rear M16×52 S.S. rail bolts on back of post (Detail 1)
+        // Twin horizontal welded lug brackets + vertical M16×52 S.S. bolt (Detail 1 & Section C)
         for (const ry of railYs) {
-          createCylMm(group, 12, 12, 20, mats.stainlessSteel, {
-            x: mm(px),
-            y: mm(ry),
-            z: mm(-68),
-            rx: Math.PI / 2,
-            name: 'rail_bolt_m16',
-            label: 'M16×52 S.S. Rail Bolt & Nylon Washer',
-            dimsMm: 'M16 × 52 mm',
-          }, 6);
+          addRailPostLugBracket(group, px, ry, postFrontZ, bracketGapZ, mat, mats, 'SSD 141-B Detail 1', {
+            lugWidthX: 90,
+          });
         }
       }
 
@@ -1119,13 +1245,13 @@ export const PARAPET_MODELS = [
         for (let b = 0; b < bays; b++) {
           const bx0 = startX + b * S + 15;
           const bx1 = startX + (b + 1) * S - 15;
-          addVehicleMeshInfillPanel(group, bx0, bx1, 950, 160, railYs, meshMat, mat, ref);
+          addVehicleMeshInfillPanel(group, bx0, bx1, 950, postFrontZ + bracketGapZ + 100, railYs, meshMat, mat, ref);
         }
       }
 
-      // Concrete edge plinth (400mm min wide, 250+ embedment depth)
+      // Concrete edge plinth (400mm min wide, 250+ embedment depth, aligned with traffic face)
       addConcretePlinth(group, totalL + 300, 420, 320, mats, {
-        zCenterMm: 20,
+        zCenterMm: 10,
         label: 'Concrete Edge Plinth (≥400 mm wide, SSD 141-B)',
       });
 
@@ -1173,10 +1299,10 @@ export const PARAPET_MODELS = [
       const bpTopY = beddingH + bpH;
       const postH = 925; // top of post at 950mm above bedding top
       const railYs = [bpTopY + 285, bpTopY + 585, bpTopY + 900]; // 285 + 300 + 315 (+ 50 = 950)
-      const postFrontZ = 40; // vertical front flange face
+      const postFrontZ = 68; // base twin legs span z=[-68..+68] (136mm deep per Elevation F)
       const spacerD = 30; // 94x30x6 hollow spacer block (Detail 3)
-      const railBackZ = postFrontZ + spacerD; // +70
-      const trafficFaceZ = railBackZ + 120; // +190 (150mm forward of post front face!)
+      const railBackZ = postFrontZ + spacerD; // +98
+      const trafficFaceZ = railBackZ + 120; // +218 (150mm forward of post front face!)
 
       const leftOverhang = 400;
       const rightOverhang = 400;
@@ -1189,14 +1315,14 @@ export const PARAPET_MODELS = [
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
 
-        // Tapered Aluminium I-section post (depth tapers 190mm base -> 80mm top; width 136mm base -> ~100mm top)
-        const uc = createTaperedUCGeoY(postH, 136, 190, 80, 12, 10, postFrontZ);
+        // Tapered Aluminium I-section post (136mm base depth tapering to 80mm top depth; 160mm flange width)
+        const uc = createTaperedUCGeoY(postH, 160, 136, 80, 12, 10, postFrontZ);
         addMesh(group, uc.frontFlange, alum, {
           x: mm(px),
           y: mm(bpTopY),
           name: `alum_post_ff_${i}`,
           label: 'Tapered Aluminium I-Section Post (SSD 142(1)-C)',
-          dimsMm: `136 × 190→80 × ${postH} mm`,
+          dimsMm: `160 × 136→80 × ${postH} mm`,
         });
         addMesh(group, uc.webGeo, alum, {
           x: mm(px),
@@ -1211,67 +1337,71 @@ export const PARAPET_MODELS = [
           label: 'Tapered Aluminium Post Rear Flange',
         });
 
-        // Lower 190mm web reinforcement plate w/ 4x M24 S.S. bolts (Elevation F)
-        createBoxMm(group, 126, 190, 14, alum, {
-          x: mm(px),
-          y: mm(bpTopY + 95),
-          z: mm(postFrontZ - 65),
-          name: `web_reinf_plate_${i}`,
-          label: 'Lower Web Stiffener Plate (Elev. F)',
-          dimsMm: '126 × 190 × 14 mm',
-        });
-        for (const bz of [-110, -40]) {
-          for (const by of [bpTopY + 35, bpTopY + 155]) {
-            createCylMm(group, 12, 12, 24, mats.stainlessSteel, {
+        // Twin vertical base socket legs (Elevation G: 18mm thick each, 18mm gap -> x=±18mm, 190mm tall, 136mm deep along Z)
+        for (const lx of [-18, 18]) {
+          createBoxMm(group, 18, 190, 136, alum, {
+            x: mm(px + lx),
+            y: mm(bpTopY + 95),
+            z: 0,
+            name: `base_socket_leg_${i}`,
+            label: '18 mm Twin Base Socket Leg (Elev. G)',
+            dimsMm: '18 × 136 × 190 mm',
+          });
+        }
+        // 4× M24 S.S. cross-bolts running along X through the twin base legs (Elevation F)
+        for (const bz of [-38, 38]) {
+          for (const by of [bpTopY + 30, bpTopY + 160]) {
+            createCylMm(group, 12, 12, 74, mats.stainlessSteel, {
               x: mm(px),
               y: mm(by),
               z: mm(bz),
-              rx: Math.PI / 2,
-              name: 'post_m24_bolt',
-              label: 'M24 S.S. Bolt & Nut (Elev. F)',
-              dimsMm: 'M24 (4 Nos.)',
+              rz: Math.PI / 2,
+              name: 'post_m24_cross_bolt',
+              label: 'M24 S.S. Cross-Bolt & Nut (Elev. F)',
+              dimsMm: 'M24 (4 Nos. along X)',
             }, 6);
           }
         }
 
-        // Bedding mortar + 310×272×25 aluminium baseplate
-        createBoxMm(group, 330, beddingH, 292, mats.mortarBed, {
+        // Bedding mortar + 272(X) × 310(Z) × 25 aluminium baseplate (Plan of Base Plate)
+        createBoxMm(group, 292, beddingH, 330, mats.mortarBed, {
           x: mm(px),
           y: mm(beddingH / 2),
           name: `bedding_${i}`,
           label: 'Cement/Sand Grout Bedding (SSD 142(1)-C)',
-          dimsMm: '330 × 292 × 20 mm',
+          dimsMm: '292 × 330 × 20 mm',
         });
-        createBoxMm(group, 310, bpH, 272, alum, {
+        createBoxMm(group, 272, bpH, 310, alum, {
           x: mm(px),
           y: mm(beddingH + bpH / 2),
           name: `base_plate_${i}`,
-          label: '310×272×25 Aluminium Base Plate',
-          dimsMm: '310 × 272 × 25 mm thk',
+          label: '272×310×25 Aluminium Base Plate (Plan of Base Plate)',
+          dimsMm: '272 × 310 × 25 mm thk',
         });
-        // 5x M24 S.S. holding down bolts
+        // 5× M24 S.S. holding down bolts (Plan of Base Plate: 36|100|100|36 along X; 36|238|36 along Z)
+        // Rear row (z=-119): 2 bolts at x=±100; Front row (z=+119): 3 bolts at x=-100, 0, +100
         const boltCoords = [
-          [-100, -100],
-          [0, -100],
-          [100, -100],
-          [-100, 100],
-          [100, 100],
+          [-100, -119],
+          [100, -119],
+          [-100, 119],
+          [0, 119],
+          [100, 119],
         ];
         for (const [bx, bz] of boltCoords) {
           addAnchorBoltSet(group, px + bx, bz, bpTopY, 275, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 142(1)-C)',
           });
         }
-        createBoxMm(group, 310, 6, 272, mats.galvanizedSteel, {
+        createBoxMm(group, 272, 6, 310, mats.galvanizedSteel, {
           x: mm(px),
           y: mm(-250),
           isFooting: true,
           name: `anchor_plate_${i}`,
-          label: '310×272×6 M.S. Anchor Plate',
-          dimsMm: '310 × 272 × 6 mm thk',
+          label: '272×310×6 M.S. Anchor Plate',
+          dimsMm: '272 × 310 × 6 mm thk',
         });
 
-        // 94×30×6 × 156 long aluminium hollow spacer block at each rail (Detail 3)
+        // 94×30×6 × 156 long aluminium hollow spacer block at each rail (Detail 3) + 2× M12 clamp screws
         for (const ry of railYs) {
           createBoxMm(group, 156, 94, spacerD, alum, {
             x: mm(px),
@@ -1281,6 +1411,17 @@ export const PARAPET_MODELS = [
             label: '94×30×6×156 Aluminium Spacer Block (Detail 3)',
             dimsMm: '156 × 30 × 94 mm',
           });
+          for (const dy of [-21, 21]) {
+            createCylMm(group, 9, 9, 20, mats.stainlessSteel, {
+              x: mm(px),
+              y: mm(ry + dy),
+              z: mm(postFrontZ - 14),
+              rx: Math.PI / 2,
+              name: 'rail_m12_cap_screw',
+              label: 'M12 S.S. Hex Head Cap Screw (Detail 3)',
+              dimsMm: 'M12 (insulated w/ nylon washer)',
+            }, 6);
+          }
         }
       }
 
@@ -1375,11 +1516,13 @@ export const PARAPET_MODELS = [
       const beddingH = 15;
       const bpH = 25;
       const bpTopY = wallH + beddingH + bpH;
+      const postH = 255; // bpTopY (wallH+40) + 255 + 5 cap plate = wallH + 300mm exact!
       const railH = 50;
       const railDepth = 100;
-      const railCL = bpTopY + 260; // ~300mm total above concrete parapet top
-      const postFrontZ = 25; // 90x50 post oriented 50 deep (Z) x 90 wide (X) or 90 deep? Section A: 50 wide x 90 deep
-      const railCenterZ = postFrontZ + railDepth / 2;
+      const railCL = wallH + 275; // 250..300mm above concrete top, flush w/ post top
+      const postFrontZ = 25; // 90(X)×50(Z) RHS post spans z=[-25..+25]
+      const bracketGapZ = 55; // twin lug bracket gap (Plan C-C / Detail Y)
+      const railCenterZ = postFrontZ + bracketGapZ + railDepth / 2; // +130 (traffic face = +180)
 
       const realEndLen = hasEnd ? 2800 : 300;
       const leftOverhang = 300;
@@ -1392,45 +1535,51 @@ export const PARAPET_MODELS = [
 
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
-        createBoxMm(group, 90, 285, 50, mat, {
+        createBoxMm(group, 90, postH, 50, mat, {
           x: mm(px),
-          y: mm(bpTopY + 142.5),
+          y: mm(bpTopY + postH / 2),
           name: `top_rail_post_${i}`,
           label: '90×50×5 RHS Parapet Post (SSD 143)',
-          dimsMm: '90 × 50 × 285 mm',
+          dimsMm: `90 × 50 × ${postH} mm`,
         });
         createBoxMm(group, 90, 5, 50, mat, {
           x: mm(px),
-          y: mm(bpTopY + 287.5),
+          y: mm(bpTopY + postH + 2.5),
           name: `post_cap_${i}`,
           label: '90×50×5 Welded Top Plate',
         });
-        createBoxMm(group, 180, beddingH, 200, mats.mortarBed, {
+        createBoxMm(group, 200, beddingH, 180, mats.mortarBed, {
           x: mm(px),
           y: mm(wallH + beddingH / 2),
           name: `bedding_${i}`,
           label: 'Grout Bedding (10–30 mm, SSD 143)',
         });
-        createBoxMm(group, 160, bpH, 180, mat, {
+        // Section B-B: 180(X) × 160(Z) × 25 thk baseplate
+        createBoxMm(group, 180, bpH, 160, mat, {
           x: mm(px),
           y: mm(wallH + beddingH + bpH / 2),
           name: `base_plate_${i}`,
-          label: '160×180×25 Steel Base Plate (SSD 143)',
-          dimsMm: '160 × 180 × 25 mm thk',
+          label: '180×160×25 Steel Base Plate (SSD 143 Section B-B)',
+          dimsMm: '180 × 160 × 25 mm thk',
         });
-        for (const bx of [-60, 60]) {
-          for (const bz of [-65, 65]) {
+        // Section B-B: 4× M16 S.S. bolts (24|132|24 along X -> ±66; 24|56|56|24 along Z -> ±56)
+        for (const bx of [-66, 66]) {
+          for (const bz of [-56, 56]) {
             addAnchorBoltSet(group, px + bx, bz, bpTopY, 205, 16, mats, {
-              label: 'M16 Holding Down Bolt (SSD 143)',
+              label: 'M16 Holding Down Bolt (SSD 143 Section B-B)',
             });
           }
         }
-        createBoxMm(group, 160, 6, 180, mats.galvanizedSteel, {
+        createBoxMm(group, 180, 6, 160, mats.galvanizedSteel, {
           x: mm(px),
           y: mm(wallH - 180),
           isFooting: true,
           name: `anchor_plate_${i}`,
-          label: '160×180×6 Anchor Plate (SSD 143)',
+          label: '180×160×6 Anchor Plate (SSD 143)',
+        });
+        // Twin horizontal welded lug bracket + vertical M16×52 bolt (Detail Y / Plan C-C)
+        addRailPostLugBracket(group, px, railCL, postFrontZ, bracketGapZ, mat, mats, 'SSD 143 Detail Y', {
+          lugWidthX: 70,
         });
       }
 
@@ -1462,8 +1611,6 @@ export const PARAPET_MODELS = [
           dimsMm: `2800 mm run × 100 × 50 mm RHS`,
         });
         endMesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize());
-        // Short terminal anchor post 300mm past last post
-        const endPostX = railFlatEndX + 300;
         createBoxMm(group, 10, 50, 100, mat, {
           x: mm(totalRailEndX),
           y: mm(wallH + 25),
@@ -1471,23 +1618,23 @@ export const PARAPET_MODELS = [
           name: 'end_seal_plate',
           label: '10 mm Sealed End Plate (SSD 143)',
         });
-        void endPostX;
       }
 
       if (showWall) {
-        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 290);
+        // Traffic face of concrete parapet aligned flush with rail front face (+180mm per Note 17, 2% top fall)
+        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, 2);
         const wallMesh = addMesh(group, wallGeo, mats.concreteExposed, {
           x: mm((railStartX + totalRailEndX) / 2),
           y: mm(wallH),
-          z: mm(125),
+          z: mm(180),
           name: 'concrete_vehicle_parapet',
           label: 'Concrete Vehicle Parapet Base (Ref. SSD 143)',
-          dimsMm: `${Math.round(totalL + 200)} × 553 max × 800 mm`,
+          dimsMm: `${Math.round(totalL + 200)} × 633 max × 800 mm`,
           materialName: 'Grade 40/20 Reinforced Concrete Parapet',
         });
         wallMesh.receiveShadow = true;
       } else {
-        addConcretePlinth(group, totalL + 200, 300, 220, mats, {
+        addConcretePlinth(group, totalL + 200, 370, 220, mats, {
           zCenterMm: 0,
           label: 'Concrete Parapet Top Edge',
         });
@@ -1495,7 +1642,7 @@ export const PARAPET_MODELS = [
 
       return {
         group,
-        dimensionsMm: { length: totalL, width: showWall ? 553 : 200, height: bpTopY + 290 },
+        dimensionsMm: { length: totalL, width: showWall ? 633 : 200, height: wallH + 300 },
         summary: `SSD 143 · ${bays}×${S}mm bays · 300mm Steel Top Rail (100×50×5 RHS)${hasEnd ? ' + 2800mm Sloped End' : ''}`,
       };
     },
@@ -1533,11 +1680,13 @@ export const PARAPET_MODELS = [
 
       const wallH = showWall ? 800 : 0;
       const beddingH = 15;
-      const bpH = 12;
+      const bpH = 18; // exact Typical Section: 18mm thick baseplate
       const bpTopY = wallH + beddingH + bpH;
-      const postH = 278; // 290mm total
-      const railCL = bpTopY + 215;
-      const railBackZ = 30; // traffic face = +150
+      const postH = 272; // 18 + 272 = 290mm total from baseplate bottom
+      const railCL = wallH + beddingH + 290 - 48; // top of elliptical rail (semi-h=48) flush at 290mm above bedding
+      const webBackZ = 3; // 103 - 100 = +3mm
+      const webFrontZ = 15; // 12mm thick vertical upper web
+      const railBackZ = webFrontZ + 7; // 7mm clamp bar recess -> traffic face = +142mm
 
       const realEndLen = hasEnd ? 2800 : 300;
       const leftOverhang = 300;
@@ -1548,40 +1697,74 @@ export const PARAPET_MODELS = [
       const totalRailEndX = hasEnd ? startX + spanLen + realEndLen : railFlatEndX;
       const totalL = totalRailEndX - railStartX;
 
+      // Extruded single-web tapered aluminium post profile (per Typical Section: 103|32|65=200 base, 12mm upper web, 170mm haunch)
+      const makePostGeo = (widthXMm) => {
+        const s = new THREE.Shape();
+        // Shape coords: sx = Z (-100..+100), sy = Y (0..272 above baseplate top)
+        s.moveTo(mm(webBackZ), mm(postH));
+        s.lineTo(mm(webFrontZ), mm(postH));
+        s.lineTo(mm(webFrontZ), mm(170)); // straight 102mm top clamping zone
+        s.quadraticCurveTo(mm(20), mm(85), mm(35), mm(0)); // curved R300/1:5 front haunch to 32mm base (z=+35)
+        s.lineTo(mm(-3), mm(0)); // slight rear haunch (17:1)
+        s.lineTo(mm(webBackZ), mm(170));
+        s.closePath();
+        const geo = new THREE.ExtrudeGeometry(s, { depth: mm(widthXMm), bevelEnabled: false, curveSegments: 12 });
+        geo.rotateY(-Math.PI / 2);
+        geo.translate(mm(widthXMm / 2), 0, 0);
+        return geo;
+      };
+      const intPostGeo = makePostGeo(90);
+      const endPostGeo = makePostGeo(150);
+
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
         const isEndPost = i === 0 || i === bays;
         const bpX = isEndPost ? 150 : 90;
 
-        // Tapered aluminium post
-        const uc = createTaperedUCGeoY(postH, isEndPost ? 120 : 75, 200, 120, 10, 8, 30);
-        addMesh(group, uc.frontFlange, alum, { x: mm(px), y: mm(bpTopY), name: `alum_post_${i}`, label: 'Tapered Aluminium Post (SSD 144)' });
-        addMesh(group, uc.webGeo, alum, { x: mm(px), y: mm(bpTopY), name: `alum_post_web_${i}`, label: 'Aluminium Post Web' });
-        addMesh(group, uc.rearFlange, alum, { x: mm(px), y: mm(bpTopY), name: `alum_post_rf_${i}`, label: 'Aluminium Post Rear Flange' });
+        addMesh(group, isEndPost ? endPostGeo : intPostGeo, alum, {
+          x: mm(px),
+          y: mm(bpTopY),
+          name: `alum_post_${i}`,
+          label: `${isEndPost ? 'End' : 'Intermediate'} Tapered Aluminium Post (SSD 144)`,
+          dimsMm: `${bpX} × 32→12 × ${postH} mm`,
+        });
 
-        // Baseplate (200x150 end w/ 4xM20; 200x90 int. w/ 2xM20)
+        // Bedding mortar + 200mm deep × 18mm thick baseplate centered at z=0
         createBoxMm(group, bpX + 20, beddingH, 220, mats.mortarBed, {
           x: mm(px),
           y: mm(wallH + beddingH / 2),
-          z: mm(-70),
+          z: 0,
           name: `bedding_${i}`,
           label: 'Grout Bedding (SSD 144)',
         });
         createBoxMm(group, bpX, bpH, 200, alum, {
           x: mm(px),
           y: mm(wallH + beddingH + bpH / 2),
-          z: mm(-70),
+          z: 0,
           name: `base_plate_${i}`,
-          label: `${isEndPost ? 'End' : 'Intermediate'} Base Plate (SSD 144)`,
-          dimsMm: `${bpX} × 200 × 12 mm`,
+          label: `${isEndPost ? 'End' : 'Intermediate'} Base Plate (SSD 144 Section C-C)`,
+          dimsMm: `${bpX} × 200 × 18 mm`,
         });
+        // Section C-C: 30mm edge margins -> z=±70; end x=±45 (4 bolts), int x=0 (2 bolts)
         const bxList = isEndPost ? [-45, 45] : [0];
         for (const bx of bxList) {
-          for (const bz of [-140, 0]) {
+          for (const bz of [-70, 70]) {
             addAnchorBoltSet(group, px + bx, bz, bpTopY, 200, 20, mats, {
-              label: 'M20 Holding Down Bolt (SSD 144)',
+              label: 'M20 Holding Down Bolt (SSD 144 Section C-C)',
             });
           }
+        }
+        // 2× M12 S.S. rail clamp cap screws through 12mm web (27mm from top, 42mm spacing)
+        for (const sy of [wallH + beddingH + 290 - 27, wallH + beddingH + 290 - 69]) {
+          createCylMm(group, 9, 9, 18, mats.stainlessSteel, {
+            x: mm(px),
+            y: mm(sy),
+            z: mm(webBackZ - 6),
+            rx: Math.PI / 2,
+            name: 'ssd144_m12_screw',
+            label: 'M12 S.S. Hex Head Cap Screw (Detail X)',
+            dimsMm: 'M12 (insulated w/ nylon washer)',
+          }, 6);
         }
       }
 
@@ -1613,17 +1796,18 @@ export const PARAPET_MODELS = [
       }
 
       if (showWall) {
-        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370);
+        // Align traffic face of concrete wall flush with elliptical rail nose (+142mm per Note 8, 2% top fall)
+        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, 2);
         addMesh(group, wallGeo, mats.concreteExposed, {
           x: mm((railStartX + totalRailEndX) / 2),
           y: mm(wallH),
-          z: mm(150),
+          z: mm(142),
           name: 'concrete_vehicle_parapet',
           label: 'Concrete Vehicle Parapet Base (Ref. SSD 144)',
           dimsMm: `${Math.round(totalL + 200)} × 633 max × 800 mm`,
         });
       } else {
-        addConcretePlinth(group, totalL + 200, 300, 220, mats, {
+        addConcretePlinth(group, totalL + 200, 370, 220, mats, {
           zCenterMm: -40,
           label: 'Concrete Parapet Top Edge',
         });
@@ -1631,7 +1815,7 @@ export const PARAPET_MODELS = [
 
       return {
         group,
-        dimensionsMm: { length: totalL, width: showWall ? 553 : 220, height: bpTopY + 280 },
+        dimensionsMm: { length: totalL, width: showWall ? 633 : 220, height: wallH + beddingH + 290 },
         summary: `SSD 144 · ${bays}×${S}mm bays · 290mm Elliptical Alum Top Rail${hasEnd ? ' + 2800mm Sloped End' : ''}`,
       };
     },
@@ -1671,10 +1855,16 @@ export const PARAPET_MODELS = [
       const beddingH = 20;
       const bpH = 25;
       const bpTopY = wallH + beddingH + bpH; // 845mm
-      const postH = 655; // top at 845 + 655 = 1500mm total!
-      const railYs = [bpTopY + 265, bpTopY + 615]; // 100×100×8 SHS: 215..315, 565..665 (total ~1510mm)
-      const postFrontZ = -70; // aligns 100mm rail traffic face flush with concrete parapet traffic face (+30 / ~0)!
-      const railCenterZ = postFrontZ + 50; // -20 -> rail front face at +30
+      const railYs = [bpTopY + 265, bpTopY + 615]; // 100×100×8 SHS: 215..315, 565..665 (top = 1510mm)
+      const postH = 657; // post cap (8mm) top sits flush with top of upper rail (bpTopY + 665 = 1510mm)
+      const zTraffic = 38; // concrete parapet top traffic face = rail front face
+      const postFrontZ = zTraffic - 108; // -70 (100 rail + 8 gusset = 108mm behind traffic face)
+      const railCenterZ = postFrontZ + 8 + 50; // -12 (rail front = +38, flush w/ concrete)
+      const bpFrontZ = zTraffic - 50; // -12 (Section D: 50mm behind traffic face)
+      const bpBackZ = bpFrontZ - 250; // -262
+      const bpCenterZ = (bpFrontZ + bpBackZ) / 2; // -137
+      const rearBoltZ = bpBackZ + 35; // -227
+      const frontBoltZ = bpFrontZ - 35; // -47
 
       const overhang = 500;
       const spanLen = bays * S;
@@ -1686,7 +1876,7 @@ export const PARAPET_MODELS = [
       addMesh(group, wallGeo, mats.concreteExposed, {
         x: 0,
         y: mm(wallH),
-        z: mm(38), // flush with 100mm rail front face (-12 + 50 = +38)
+        z: mm(zTraffic), // flush with 100mm rail front face (+38)
         name: 'pen_concrete_parapet',
         label: 'L3 Concrete Parapet Wall — Grade 40/20 (SSD 161)',
         dimsMm: `${totalL} × 633 base / 370 top × 800 mm`,
@@ -1698,7 +1888,7 @@ export const PARAPET_MODELS = [
         addMesh(group, jointGeo, mats.paintedCharcoal, {
           x: 0,
           y: mm(wallH + 1),
-          z: mm(39),
+          z: mm(zTraffic + 1),
           name: 'concrete_movement_joint',
           label: 'Vertical Concrete Joint (Note 19, SSD 161)',
           dimsMm: '14 mm sealed joint (follows wall profile)',
@@ -1729,78 +1919,105 @@ export const PARAPET_MODELS = [
           name: `pen_post_rf_${i}`,
           label: 'Tapered Post Rear Flange',
         });
-        // 8 thk post capping + 130×130×8 top gusset
-        createBoxMm(group, 152.4, 8, 108, mat, {
+        // 8 thk post capping flush w/ top of upper rail (railYs[1] + 50 = bpTopY + 665)
+        createBoxMm(group, 152.4, 8, 100, mat, {
           x: mm(px),
           y: mm(bpTopY + postH + 4),
           z: mm(postFrontZ - 50),
           name: `post_cap_${i}`,
           label: '8 thk Post Capping Plate (S355J0)',
         });
+        // Plan C: 130×130×8 top horizontal gusset (80mm over post + 50mm welded onto rail top)
+        const railTopY = railYs[1] + 50;
+        const topGussetCenterZ = postFrontZ + 8 + 50 - 65; // spans [-142 .. -12]
         createBoxMm(group, 130, 8, 130, mat, {
           x: mm(px),
-          y: mm(bpTopY + postH + 12),
-          z: mm(postFrontZ + 10),
+          y: mm(railTopY + 4),
+          z: mm(topGussetCenterZ),
           name: `top_gusset_${i}`,
-          label: '130×130×8 Top Gusset Plate (SSD 161)',
+          label: '130×130×8 Top Gusset Plate (Plan C, SSD 161)',
+          dimsMm: '130 × 130 × 8 mm thk',
         });
+        // 2× M16×50 vertical S.S. bolts through top gusset & post capping (Plan C: x=±33, 30mm from rear edge)
+        const topBoltZ = topGussetCenterZ - 65 + 30;
+        for (const bx of [-33, 33]) {
+          createCylMm(group, 13.8, 13.8, 10, mats.stainlessSteel, {
+            x: mm(px + bx),
+            y: mm(railTopY + 13),
+            z: mm(topBoltZ),
+            name: 'top_gusset_m16_head',
+            label: 'M16×50 S.S. Bolt (Plan C, SSD 161)',
+          }, 6);
+          createCylMm(group, 8, 8, 36, mats.stainlessSteel, {
+            x: mm(px + bx),
+            y: mm(railTopY - 4),
+            z: mm(topBoltZ),
+            name: 'top_gusset_m16_shank',
+            label: 'M16×50 S.S. Bolt (Plan C, SSD 161)',
+          }, 8);
+        }
 
-        // Rail mounting gusset plates welded to post front (170x130x8 top, 240x130x8 bot)
-        for (const ry of railYs) {
-          createBoxMm(group, 130, 210, 8, mat, {
-            x: mm(px),
-            y: mm(ry),
-            z: mm(postFrontZ + 4),
-            name: 'rail_gusset_plate',
-            label: '130×8 thk Rail Gusset Plate (S355J0)',
-          });
-          for (const dy of [-70, 70]) {
-            createCylMm(group, 12, 12, 22, mats.stainlessSteel, {
-              x: mm(px - 33),
-              y: mm(ry + dy),
-              z: mm(postFrontZ + 2),
-              rx: Math.PI / 2,
-              name: 'gusset_bolt',
-              label: 'M16×45 S.S. Bolt (SSD 161)',
-            }, 6);
-            createCylMm(group, 12, 12, 22, mats.stainlessSteel, {
-              x: mm(px + 33),
-              y: mm(ry + dy),
-              z: mm(postFrontZ + 2),
-              rx: Math.PI / 2,
-              name: 'gusset_bolt',
-              label: 'M16×45 S.S. Bolt (SSD 161)',
-            }, 6);
+        // Lower Rail (Rail 0) — 240×130×8 gusset + 4× M16×45 bolts (Elevation B: x=±33, y=ry±85)
+        createBoxMm(group, 130, 240, 8, mat, {
+          x: mm(px),
+          y: mm(railYs[0]),
+          z: mm(postFrontZ + 4),
+          name: 'rail_gusset_lower',
+          label: '240×130×8 Rail Gusset Plate — S355J0 (Elev. B)',
+          dimsMm: '130 × 240 × 8 mm thk',
+        });
+        for (const bx of [-33, 33]) {
+          for (const dy of [-85, 85]) {
+            addHorizontalGussetBolt(group, px + bx, railYs[0] + dy, postFrontZ - 6.8, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 161)');
           }
         }
 
-        // Bedding mortar + 500×250×25 baseplate (Section D)
-        createBoxMm(group, 520, beddingH, 270, mats.mortarBed, {
+        // Upper Rail (Rail 1) — 170×130×8 gusset (flush w/ rail top, 70mm below) + 2× M16×45 bolts (Elev. B)
+        createBoxMm(group, 130, 170, 8, mat, {
           x: mm(px),
-          y: mm(wallH + beddingH / 2),
-          z: mm(postFrontZ - 68),
+          y: mm(railYs[1] - 35),
+          z: mm(postFrontZ + 4),
+          name: 'rail_gusset_upper',
+          label: '170×130×8 Rail Gusset Plate — S355J0 (Elev. B)',
+          dimsMm: '130 × 170 × 8 mm thk',
+        });
+        for (const bx of [-33, 33]) {
+          addHorizontalGussetBolt(group, px + bx, railYs[1] - 85, postFrontZ - 6.8, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 161)');
+        }
+
+        // Bedding mortar (fills 10% crossfall wedge cleanly under baseplate) + 500(X)×250(Z)×25 baseplate (Section D)
+        createBoxMm(group, 520, beddingH + 26, 270, mats.mortarBed, {
+          x: mm(px),
+          y: mm(wallH + beddingH / 2 - 13),
+          z: mm(bpCenterZ),
           name: `bedding_${i}`,
           label: 'Cement/Sand Grout Bedding (SSD 161)',
         });
         createBoxMm(group, 500, bpH, 250, mat, {
           x: mm(px),
           y: mm(wallH + beddingH + bpH / 2),
-          z: mm(postFrontZ - 68),
+          z: mm(bpCenterZ),
           name: `base_plate_${i}`,
           label: '500×250×25 Base Plate — S355J0 (Section D)',
           dimsMm: '500 × 250 × 25 mm thk',
         });
 
-        // 6 Nos. M24 S.S. holding down bolts (3 rear, 3 front)
-        for (const bx of [-210, 0, 210]) {
-          for (const bz of [postFrontZ - 158, postFrontZ + 22]) {
-            addAnchorBoltSet(group, px + bx, bz, bpTopY, 375, 24, mats, {
-              label: 'M24 Holding Down Bolt (SSD 161)',
-            });
-          }
+        // Section D: 6 Nos. M24 S.S. holding down bolts (2 rear at x=±210; 4 front at x=±210, ±110)
+        const boltCoords = [
+          [-210, rearBoltZ],
+          [210, rearBoltZ],
+          [-210, frontBoltZ],
+          [-110, frontBoltZ],
+          [110, frontBoltZ],
+          [210, frontBoltZ],
+        ];
+        for (const [bx, bz] of boltCoords) {
+          addAnchorBoltSet(group, px + bx, bz, bpTopY, 375, 24, mats, {
+            label: 'M24 Holding Down Bolt (SSD 161 Section D)',
+          });
         }
-        // Embedded 500×70×25 anchor plates
-        for (const bz of [postFrontZ - 158, postFrontZ + 22]) {
+        // Section E: 2× 500×70×25 anchor plates + 3 cross bars (12×12 at x=±160, 20×12 at x=0)
+        for (const bz of [rearBoltZ, frontBoltZ]) {
           createBoxMm(group, 500, 25, 70, mats.galvanizedSteel, {
             x: mm(px),
             y: mm(wallH - 350),
@@ -1810,6 +2027,16 @@ export const PARAPET_MODELS = [
             label: '500×70×25 Anchor Plate (Section E)',
           });
         }
+        for (const [cbx, cbw] of [[-160, 12], [0, 20], [160, 12]]) {
+          createBoxMm(group, cbw, 12, 110, mats.galvanizedSteel, {
+            x: mm(px + cbx),
+            y: mm(wallH - 331.5),
+            z: mm(bpCenterZ),
+            isFooting: true,
+            name: `anchor_cross_bar_${i}`,
+            label: `${cbw}×12 Anchor Cross Bar (Section E)`,
+          });
+        }
       }
 
       // 2 Nos. 100×100×8 SHS Parapet Rails (Grade S355J0H)
@@ -1817,7 +2044,7 @@ export const PARAPET_MODELS = [
         addMesh(group, createHollowRhsGeoX(totalL, 100, 100, 8), mat, {
           x: 0,
           y: mm(railYs[rIdx]),
-          z: mm(railCenterZ + 8),
+          z: mm(railCenterZ),
           name: `pen_shs_rail_${rIdx}`,
           label: '100×100×8 SHS Parapet Rail — S355J0H (SSD 161)',
           dimsMm: `${totalL} × 100 × 100 mm`,
@@ -1868,11 +2095,12 @@ export const PARAPET_MODELS = [
       const beddingH = 25;
       const bpH = 40;
       const bpTopY = beddingH + bpH; // 65mm above plinth top
-      const postH = 1380; // exact SSD 164(1) / 165 Section D: 1380mm from baseplate top to top of 4th rail
+      const postH = 1372; // + 8mm cap plate = 1380mm flush w/ top of 4th rail!
       // 4× 150×100×5 RHS (100 tall × 150 deep, verified by direct drawing measurement!)
       const railYs = [bpTopY + 195, bpTopY + 560, bpTopY + 945, bpTopY + 1330];
       const ucDepth = 161.8;
       const ucWidth = 154.4;
+      const flangeThk = 11.5;
       const postFrontZ = ucDepth / 2; // +80.9
       const railCenterZ = postFrontZ + 8 + 75; // +8 gusset + half of 150mm rail depth = +163.9
 
@@ -1885,7 +2113,7 @@ export const PARAPET_MODELS = [
       const totalL = (startX + spanLen + (hasEndTrans ? transLen : overhang)) - totalRailStart;
 
       // Full-height 152×152×37 UC posts + stiffeners + 410×430×40 baseplates + 8×M30 S.S. bolts
-      const ucGeo = createUCProfileGeoY(postH, ucWidth, ucDepth, 11.5, 8.0);
+      const ucGeo = createUCProfileGeoY(postH, ucWidth, ucDepth, flangeThk, 8.0);
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
         addMesh(group, ucGeo, mat, {
@@ -1896,43 +2124,93 @@ export const PARAPET_MODELS = [
           dimsMm: `154.4 × 161.8 × ${postH} mm`,
           materialName: 'Grade S355J0 UC · Hot-Dip Galvanized',
         });
-        // Lower 10mm welded web stiffeners (Elevations E & G)
-        createBoxMm(group, 10, 260, ucDepth - 23, mat, {
-          x: mm(px - 70),
+        // Lower 10mm welded stiffener plate on rear (-Z) flange aligned w/ web axis (x=0, Elev. E/G) — clears Rail 1 & all M30 bolts
+        createBoxMm(group, 10, 260, 69, mat, {
+          x: mm(px),
           y: mm(bpTopY + 130),
-          name: `web_stiff_l_${i}`,
-          label: '10 thk Welded Stiffener Plate (Elev. E)',
+          z: mm(-(ucDepth / 2 + 34.5)),
+          name: `flange_stiff_rear_${i}`,
+          label: '10 thk Welded Rear Stiffener Plate (Elev. E/G)',
+          dimsMm: '69 × 260 × 10 mm thk',
         });
-        createBoxMm(group, 10, 260, ucDepth - 23, mat, {
-          x: mm(px + 70),
-          y: mm(bpTopY + 130),
-          name: `web_stiff_r_${i}`,
-          label: '10 thk Welded Stiffener Plate (Elev. E)',
-        });
-        // 8 thk post capping + 130×130×8 top gusset
+        // 8 thk post capping flush w/ top of 4th rail (bpTopY + 1380)
         createBoxMm(group, ucWidth, 8, ucDepth, mat, {
           x: mm(px),
           y: mm(bpTopY + postH + 4),
           name: `post_cap_${i}`,
           label: '8 thk Post Capping Plate',
         });
+        // Plan C: 130×130×8 top horizontal gusset (80mm over post + 50mm welded onto Rail 4 top)
+        const rail4TopY = railYs[3] + 50;
+        const topGussetCenterZ = postFrontZ + 8 + 50 - 65; // spans [+8.9 .. +138.9]
         createBoxMm(group, 130, 8, 130, mat, {
           x: mm(px),
-          y: mm(bpTopY + postH + 12),
-          z: mm(postFrontZ + 15),
+          y: mm(rail4TopY + 4),
+          z: mm(topGussetCenterZ),
           name: `top_gusset_${i}`,
-          label: '130×130×8 Top Gusset Plate (SSD 164)',
+          label: '130×130×8 Top Gusset Plate (Plan C, SSD 164)',
+          dimsMm: '130 × 130 × 8 mm thk',
         });
+        const topBoltZ = topGussetCenterZ - 65 + 30;
+        for (const bx of [-33, 33]) {
+          createCylMm(group, 13.8, 13.8, 10, mats.stainlessSteel, {
+            x: mm(px + bx),
+            y: mm(rail4TopY + 13),
+            z: mm(topBoltZ),
+            name: 'top_gusset_m16_head',
+            label: 'M16×50 S.S. Bolt (Plan C, SSD 164)',
+          }, 6);
+          createCylMm(group, 8, 8, 36, mats.stainlessSteel, {
+            x: mm(px + bx),
+            y: mm(rail4TopY - 4),
+            z: mm(topBoltZ),
+            name: 'top_gusset_m16_shank',
+            label: 'M16×50 S.S. Bolt (Plan C, SSD 164)',
+          }, 8);
+        }
 
-        // Rail mounting gusset plates (8mm thk)
-        for (const ry of railYs) {
-          createBoxMm(group, 130, 175, 8, mat, {
+        const flangeBackZ = postFrontZ - flangeThk;
+        // Rail 1 (Bottom): 2× 130×62×8 gussets above & below rail + 4× M16×45 bolts (Elev. B)
+        for (const dy of [-81, 81]) {
+          createBoxMm(group, 130, 62, 8, mat, {
             x: mm(px),
-            y: mm(ry),
+            y: mm(railYs[0] + dy),
             z: mm(postFrontZ + 4),
-            name: 'rail_gusset',
-            label: '130×8 thk Rail Gusset Plate (S355J0)',
+            name: 'rail1_gusset',
+            label: '130×62×8 Rail Gusset Plate — S355J0 (Elev. B)',
+            dimsMm: '130 × 62 × 8 mm thk',
           });
+          for (const bx of [-33, 33]) {
+            addHorizontalGussetBolt(group, px + bx, railYs[0] + dy, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
+          }
+        }
+        // Rail 2 & Rail 3: 240×130×8 gussets + 4× M16×45 bolts each (Elev. B)
+        for (const rIdx of [1, 2]) {
+          createBoxMm(group, 130, 240, 8, mat, {
+            x: mm(px),
+            y: mm(railYs[rIdx]),
+            z: mm(postFrontZ + 4),
+            name: `rail${rIdx + 1}_gusset`,
+            label: '240×130×8 Rail Gusset Plate — S355J0 (Elev. B)',
+            dimsMm: '130 × 240 × 8 mm thk',
+          });
+          for (const bx of [-33, 33]) {
+            for (const dy of [-85, 85]) {
+              addHorizontalGussetBolt(group, px + bx, railYs[rIdx] + dy, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
+            }
+          }
+        }
+        // Rail 4 (Top): 170×130×8 gusset (flush w/ top, 70mm below) + 2× M16×45 bolts (Elev. B)
+        createBoxMm(group, 130, 170, 8, mat, {
+          x: mm(px),
+          y: mm(railYs[3] - 35),
+          z: mm(postFrontZ + 4),
+          name: 'rail4_gusset',
+          label: '170×130×8 Rail Gusset Plate — S355J0 (Elev. B)',
+          dimsMm: '130 × 170 × 8 mm thk',
+        });
+        for (const bx of [-33, 33]) {
+          addHorizontalGussetBolt(group, px + bx, railYs[3] - 85, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
         }
 
         // Bedding mortar + 410×430×40 baseplate (Section J)
@@ -1959,7 +2237,7 @@ export const PARAPET_MODELS = [
             });
           }
         }
-        // 2× 410×75×25 anchor plates (Section K)
+        // 2× 410×75×25 anchor plates + 2× 12×12 cross bars (Section K)
         for (const bz of [-165, 165]) {
           createBoxMm(group, 410, 25, 75, mats.galvanizedSteel, {
             x: mm(px),
@@ -1968,6 +2246,16 @@ export const PARAPET_MODELS = [
             isFooting: true,
             name: `anchor_plate_${i}`,
             label: '410×75×25 Anchor Plate (Section K)',
+          });
+        }
+        for (const cbx of [-100, 100]) {
+          createBoxMm(group, 12, 12, 255, mats.galvanizedSteel, {
+            x: mm(px + cbx),
+            y: mm(-381.5),
+            z: 0,
+            isFooting: true,
+            name: `anchor_cross_bar_${i}`,
+            label: '12×12 Anchor Cross Bar (Section K)',
           });
         }
       }
