@@ -2023,17 +2023,49 @@ export const PARAPET_MODELS = [
 
       if (showWall) {
         // Traffic face of concrete parapet aligned flush with rail front face (+180mm per Note 17, 2% top fall away from traffic)
-        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, -2, 20);
-        const wallMesh = addMesh(group, wallGeo, mats.concreteExposed, {
-          x: mm((railStartX + totalRailEndX) / 2),
-          y: mm(wallH),
-          z: mm(180),
-          name: 'concrete_vehicle_parapet',
-          label: 'Concrete Vehicle Parapet Base (Ref. SSD 143)',
-          dimsMm: `${Math.round(totalL + 200)} × 633 max × 800 mm`,
-          materialName: 'Grade 40/20 Reinforced Concrete Parapet',
-        });
-        wallMesh.receiveShadow = true;
+        if (hasEnd) {
+          const blockStartX = railFlatEndX + endJointGap;
+          const leftStartX = railStartX - 100;
+          const rightEndX = totalRailEndX + 100;
+          const leftLen = blockStartX - leftStartX;
+          const rightLen = rightEndX - blockStartX;
+          const leftWallGeo = createPENConcreteWallGeo(leftLen, 800, 370, -2, 20);
+          const leftWallMesh = addMesh(group, leftWallGeo, mats.concreteExposed, {
+            x: mm((leftStartX + blockStartX) / 2),
+            y: mm(wallH),
+            z: mm(180),
+            name: 'concrete_vehicle_parapet',
+            label: 'Concrete Vehicle Parapet Base (Ref. SSD 143)',
+            dimsMm: `${Math.round(leftLen)} × 633 max × 800 mm`,
+            materialName: 'Grade 40/20 Reinforced Concrete Parapet',
+          });
+          leftWallMesh.receiveShadow = true;
+
+          // Unchamfered wall under monolithic concrete end block (cast together with flat front/rear faces)
+          const rightWallGeo = createPENConcreteWallGeo(rightLen, 800, 370, -2, 0);
+          const rightWallMesh = addMesh(group, rightWallGeo, mats.concreteExposed, {
+            x: mm((blockStartX + rightEndX) / 2),
+            y: mm(wallH),
+            z: mm(180),
+            name: 'concrete_vehicle_parapet_end',
+            label: 'Concrete Parapet Base at End Block (No Top Chamfer, SSD 143)',
+            dimsMm: `${Math.round(rightLen)} × 633 max × 800 mm (flat top edges)`,
+            materialName: 'Grade 40/20 Reinforced Concrete Parapet',
+          });
+          rightWallMesh.receiveShadow = true;
+        } else {
+          const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, -2, 20);
+          const wallMesh = addMesh(group, wallGeo, mats.concreteExposed, {
+            x: mm((railStartX + totalRailEndX) / 2),
+            y: mm(wallH),
+            z: mm(180),
+            name: 'concrete_vehicle_parapet',
+            label: 'Concrete Vehicle Parapet Base (Ref. SSD 143)',
+            dimsMm: `${Math.round(totalL + 200)} × 633 max × 800 mm`,
+            materialName: 'Grade 40/20 Reinforced Concrete Parapet',
+          });
+          wallMesh.receiveShadow = true;
+        }
       } else {
         addConcretePlinth(group, totalL + 200, 370, 220, mats, {
           zCenterMm: 0,
@@ -2224,15 +2256,43 @@ export const PARAPET_MODELS = [
 
       if (showWall) {
         // Align traffic face of concrete wall flush with elliptical rail nose (+142mm per Note 8, 2% top fall away from traffic)
-        const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, -2, 20);
-        addMesh(group, wallGeo, mats.concreteExposed, {
-          x: mm((railStartX + totalRailEndX) / 2),
-          y: mm(wallH),
-          z: mm(142),
-          name: 'concrete_vehicle_parapet',
-          label: 'Concrete Vehicle Parapet Base (Ref. SSD 144)',
-          dimsMm: `${Math.round(totalL + 200)} × 633 max × 800 mm`,
-        });
+        if (hasEnd) {
+          const blockStartX = railFlatEndX + endJointGap;
+          const leftStartX = railStartX - 100;
+          const rightEndX = totalRailEndX + 100;
+          const leftLen = blockStartX - leftStartX;
+          const rightLen = rightEndX - blockStartX;
+          const leftWallGeo = createPENConcreteWallGeo(leftLen, 800, 370, -2, 20);
+          addMesh(group, leftWallGeo, mats.concreteExposed, {
+            x: mm((leftStartX + blockStartX) / 2),
+            y: mm(wallH),
+            z: mm(142),
+            name: 'concrete_vehicle_parapet',
+            label: 'Concrete Vehicle Parapet Base (Ref. SSD 144)',
+            dimsMm: `${Math.round(leftLen)} × 633 max × 800 mm`,
+          });
+
+          // Unchamfered wall under monolithic concrete end block (cast together with flat front/rear faces)
+          const rightWallGeo = createPENConcreteWallGeo(rightLen, 800, 370, -2, 0);
+          addMesh(group, rightWallGeo, mats.concreteExposed, {
+            x: mm((blockStartX + rightEndX) / 2),
+            y: mm(wallH),
+            z: mm(142),
+            name: 'concrete_vehicle_parapet_end',
+            label: 'Concrete Parapet Base at End Block (No Top Chamfer, SSD 144)',
+            dimsMm: `${Math.round(rightLen)} × 633 max × 800 mm (flat top edges)`,
+          });
+        } else {
+          const wallGeo = createPENConcreteWallGeo(totalL + 200, 800, 370, -2, 20);
+          addMesh(group, wallGeo, mats.concreteExposed, {
+            x: mm((railStartX + totalRailEndX) / 2),
+            y: mm(wallH),
+            z: mm(142),
+            name: 'concrete_vehicle_parapet',
+            label: 'Concrete Vehicle Parapet Base (Ref. SSD 144)',
+            dimsMm: `${Math.round(totalL + 200)} × 633 max × 800 mm`,
+          });
+        }
       } else {
         addConcretePlinth(group, totalL + 200, 370, 220, mats, {
           zCenterMm: -40,
