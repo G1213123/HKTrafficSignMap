@@ -1803,17 +1803,17 @@ export const PARAPET_MODELS = [
     title: 'Aluminium Top Rail for Concrete Vehicle Parapet',
     category: 'Bridge & Road Parapets',
     pdfUrl: 'https://www.hyd.gov.hk/en/technical_references/standard_drawings/structures_standard_drawings/doc/SSD144.PDF',
-    description: '290mm wrought aluminium top rail mounted on concrete vehicle parapets, using the HyD elliptical hollow rail (x²/48² + y²/120² = 1), tapered aluminium posts with 200×90 (intermediate) and 200×150 (end) baseplates, and optional 2800mm sloped end terminal.',
+    description: '290mm wrought aluminium top rail mounted on concrete vehicle parapets, using the HyD elliptical hollow rail (x²/48² + y²/120² = 1), tapered aluminium posts with 200×90 (intermediate) and 200×150 (end) baseplates, and optional monolithic concrete end block (300mm flat + 2800mm ramp).',
     specs: {
       material: 'Wrought Aluminium Alloy (BS 1474:1987)',
       rail: 'Elliptical Hollow Section (120×96 mm, ~5.5 kg/m)',
-      baseplate: '200×90×6 int. (2×M20) · 200×150×6 end (4×M20)',
-      notes: '290mm nominal height above concrete parapet top; 2% crossfall; nylon washers at all S.S./Alum interfaces.',
+      baseplate: '200×90×18 int. (2×M20) · 200×150×18 end (4×M20)',
+      notes: '290mm nominal height above bedding; 2% crossfall; rail end cap pop-riveted in two places abutting a raised concrete end block (300mm flat + 2800mm ramp).',
     },
     params: [
       { key: 'bays', label: 'Number of Bays', type: 'range', min: 1, max: 4, step: 1, default: 2, unit: 'bays' },
       { key: 'postSpacing', label: 'Post Spacing', type: 'range', min: 1000, max: 3000, step: 250, default: 2500, unit: 'mm' },
-      { key: 'includeSlopedEnd', label: 'Sloped Terminal End (2800mm)', type: 'toggle', default: true },
+      { key: 'includeSlopedEnd', label: 'Concrete End Block (300+2800mm)', type: 'toggle', default: true },
       { key: 'showConcreteWall', label: 'Show Concrete Parapet Base', type: 'toggle', default: true },
     ],
     build(params, mats) {
@@ -1829,18 +1829,22 @@ export const PARAPET_MODELS = [
       const bpH = 18; // exact Typical Section: 18mm thick baseplate
       const bpTopY = wallH + beddingH + bpH;
       const postH = 272; // 18 + 272 = 290mm total from baseplate bottom
-      const railCL = wallH + beddingH + 290 - 48; // top of elliptical rail (semi-h=48) flush at 290mm above bedding
+      const railTopOffset = beddingH + 290; // 305mm above concrete parapet top
+      const railCL = wallH + railTopOffset - 48; // top of elliptical rail (semi-h=48) flush at 290mm above bedding
       const webBackZ = 3; // 103 - 100 = +3mm
       const webFrontZ = 15; // 12mm thick vertical upper web
       const railBackZ = webFrontZ + 7; // 7mm clamp bar recess -> traffic face = +142mm
 
-      const realEndLen = hasEnd ? 2800 : 300;
+      const endFlatLen = 300;
+      const endRampLen = 2800;
+      const endJointGap = 25;
+      const realEndLen = hasEnd ? endJointGap + endFlatLen + endRampLen : 0;
       const leftOverhang = 300;
       const spanLen = bays * S;
-      const startX = -(spanLen + (hasEnd ? realEndLen - 300 : 0)) / 2;
+      const startX = -(spanLen + realEndLen) / 2;
       const railStartX = startX - leftOverhang;
-      const railFlatEndX = startX + spanLen + 300;
-      const totalRailEndX = hasEnd ? startX + spanLen + realEndLen : railFlatEndX;
+      const railFlatEndX = startX + spanLen + 300; // rail stops 300mm past end post CL
+      const totalRailEndX = hasEnd ? railFlatEndX + realEndLen : railFlatEndX;
       const totalL = totalRailEndX - railStartX;
 
       // Extruded single-web tapered aluminium post profile (per Typical Section: 103|32|65=200 base, 12mm upper web, 170mm haunch)
@@ -1901,7 +1905,7 @@ export const PARAPET_MODELS = [
           }
         }
         // 2× M12 S.S. rail clamp cap screws through 12mm web (27mm from top, 42mm spacing)
-        for (const sy of [wallH + beddingH + 290 - 27, wallH + beddingH + 290 - 69]) {
+        for (const sy of [wallH + railTopOffset - 27, wallH + railTopOffset - 69]) {
           createCylMm(group, 9, 9, 18, mats.stainlessSteel, {
             x: mm(px),
             y: mm(sy),
@@ -1914,6 +1918,7 @@ export const PARAPET_MODELS = [
         }
       }
 
+      // Horizontal elliptical aluminium rail (stops straight — NEVER bent down!)
       const flatLen = railFlatEndX - railStartX;
       addMesh(group, createAlumEllipticalRailGeoX(flatLen), alum, {
         x: mm(railStartX + flatLen / 2),
@@ -1924,21 +1929,41 @@ export const PARAPET_MODELS = [
         dimsMm: `${Math.round(flatLen)} × 120 × 96 mm`,
       });
 
+      // Pop-riveted aluminium elliptical end cap sealing rail termination (SSD 144 Front Elevation)
+      const capShape = new THREE.Shape();
+      capShape.moveTo(0, mm(48));
+      capShape.lineTo(0, mm(-48));
+      for (let k = 1; k < 20; k++) {
+        const theta = -Math.PI / 2 + (Math.PI * k) / 20;
+        capShape.lineTo(mm(120 * Math.cos(theta)), mm(48 * Math.sin(theta)));
+      }
+      capShape.closePath();
+      const capGeo = new THREE.ExtrudeGeometry(capShape, { depth: mm(6), bevelEnabled: false, curveSegments: 12 });
+      capGeo.rotateY(-Math.PI / 2);
+      capGeo.translate(mm(3), 0, 0);
+      addMesh(group, capGeo, alum, {
+        x: mm(railFlatEndX + 3),
+        y: mm(railCL),
+        z: mm(railBackZ),
+        name: 'alum_rail_end_cap',
+        label: 'Pop-Riveted Aluminium Rail End Cap (SSD 144)',
+        dimsMm: '120 × 96 × 6 mm thk (pop-riveted in 2 places)',
+      });
+
+      // Authentic SSD 144 Monolithic Concrete End Block (25mm joint -> 300mm flat crest -> 2800mm concrete ramp)
       if (hasEnd) {
-        const dropStart = new THREE.Vector3(mm(railFlatEndX), mm(railCL), mm(railBackZ));
-        const dropEnd = new THREE.Vector3(mm(totalRailEndX), mm(wallH + 48), mm(railBackZ));
-        const dir = new THREE.Vector3().subVectors(dropEnd, dropStart);
-        const dropLen = dir.length();
-        const mid = new THREE.Vector3().addVectors(dropStart, dropEnd).multiplyScalar(0.5);
-        const endMesh = addMesh(group, createAlumEllipticalRailGeoX(dropLen * 1000), alum, {
-          x: mid.x,
-          y: mid.y,
-          z: mid.z,
-          name: 'sloped_terminal_rail',
-          label: '2800 mm Sloped End Rail (SSD 144)',
-          dimsMm: '2800 mm run × 120 × 96 mm',
+        const blockStartX = railFlatEndX + endJointGap;
+        const blockGeo = createSSD143ConcreteEndBlockGeo(endFlatLen, endRampLen, railTopOffset + 8, 370);
+        const blockMesh = addMesh(group, blockGeo, mats.concreteExposed, {
+          x: mm(blockStartX),
+          y: mm(wallH - 8), // extends 8mm into 2% sloped top surface so rear face sits seamless with zero gap
+          z: mm(142),       // flush with traffic face of concrete wall & elliptical rail nose
+          name: 'concrete_end_block',
+          label: 'Concrete End Block (SSD 144 Front Elevation)',
+          dimsMm: `3100 × 370 × ${railTopOffset} mm (300 flat + 2800 ramp)`,
+          materialName: 'Grade 40/20 Reinforced Concrete Parapet',
         });
-        endMesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.clone().normalize());
+        blockMesh.receiveShadow = true;
       }
 
       if (showWall) {
@@ -1961,8 +1986,8 @@ export const PARAPET_MODELS = [
 
       return {
         group,
-        dimensionsMm: { length: totalL, width: showWall ? 633 : 220, height: wallH + beddingH + 290 },
-        summary: `SSD 144 · ${bays}×${S}mm bays · 290mm Elliptical Alum Top Rail${hasEnd ? ' + 2800mm Sloped End' : ''}`,
+        dimensionsMm: { length: totalL, width: showWall ? 633 : 220, height: wallH + railTopOffset },
+        summary: `SSD 144 · ${bays}×${S}mm bays · 290mm Elliptical Alum Top Rail${hasEnd ? ' + Concrete End Block' : ''}`,
       };
     },
   },
