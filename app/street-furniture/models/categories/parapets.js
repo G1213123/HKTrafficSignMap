@@ -66,6 +66,126 @@ function createHollowRhsGeoX(lengthMm, heightMm, depthMm, thickMm = 5, cornerRad
 }
 
 /**
+ * Rounded rectangular RHS profile swept horizontally along an exact circular arc
+ * in the XZ plane, starting at (0, startZMm) tangent to +X and ending at
+ * (endDxMm, endZMm). Uses analytical normals so flat faces stay crisp and
+ * rounded corners match createHollowRhsGeoX seamlessly with zero Frenet twist.
+ */
+function createCurvedRhsGeoXZ(endDxMm, startZMm, endZMm, heightMm, depthMm, cornerRadMm = null, arcSegs = 28, cornerSegs = 6) {
+  const h = mm(heightMm);
+  const d = mm(depthMm);
+  const hh = h / 2;
+  const hw = d / 2;
+  const ro = cornerRadMm != null ? mm(cornerRadMm) : Math.min(mm(10), h * 0.18, d * 0.18);
+
+  const dzMm = startZMm - endZMm;
+  const rMm = (endDxMm * endDxMm + dzMm * dzMm) / (2 * dzMm);
+  const zcMm = startZMm - rMm;
+  const thetaEnd = Math.atan2(endDxMm, rMm - dzMm);
+  const R = mm(rMm);
+  const zc = mm(zcMm);
+
+  // CW loop of (lz, ly, nz, ny) with duplicated corner-edge vertices so flat
+  // faces stay sharp and rounded corners shade smoothly.
+  const profile = [];
+  const pushPt = (lz, ly, nz, ny) => profile.push([lz, ly, nz, ny]);
+  const addArc = (cz, cy, a0, a1) => {
+    for (let k = 0; k <= cornerSegs; k++) {
+      const a = a0 + (a1 - a0) * (k / cornerSegs);
+      const nz = Math.cos(a);
+      const ny = Math.sin(a);
+      pushPt(cz + ro * nz, cy + ro * ny, nz, ny);
+    }
+  };
+
+  pushPt(-hw + ro, hh, 0, 1);
+  pushPt(hw - ro, hh, 0, 1);
+  addArc(hw - ro, hh - ro, Math.PI / 2, 0);
+  pushPt(hw, hh - ro, 1, 0);
+  pushPt(hw, -hh + ro, 1, 0);
+  addArc(hw - ro, -hh + ro, 0, -Math.PI / 2);
+  pushPt(hw - ro, -hh, 0, -1);
+  pushPt(-hw + ro, -hh, 0, -1);
+  addArc(-hw + ro, -hh + ro, -Math.PI / 2, -Math.PI);
+  pushPt(-hw, -hh + ro, -1, 0);
+  pushPt(-hw, hh - ro, -1, 0);
+  addArc(-hw + ro, hh - ro, Math.PI, Math.PI / 2);
+
+  const ringLen = profile.length;
+  const positions = [];
+  const normals = [];
+  const indices = [];
+
+  for (let i = 0; i <= arcSegs; i++) {
+    const t = thetaEnd * (i / arcSegs);
+    const st = Math.sin(t);
+    const ct = Math.cos(t);
+    const cx = R * st;
+    const cz = zc + R * ct;
+    for (let j = 0; j < ringLen; j++) {
+      const [lz, ly, nz, ny] = profile[j];
+      positions.push(cx + lz * st, ly, cz + lz * ct);
+      normals.push(nz * st, ny, nz * ct);
+    }
+  }
+
+  for (let i = 0; i < arcSegs; i++) {
+    const row0 = i * ringLen;
+    const row1 = (i + 1) * ringLen;
+    for (let j = 0; j < ringLen; j++) {
+      const jn = (j + 1) % ringLen;
+      const [lz0, ly0] = profile[j];
+      const [lz1, ly1] = profile[jn];
+      if (Math.abs(lz0 - lz1) < 1e-7 && Math.abs(ly0 - ly1) < 1e-7) continue;
+      const p00 = row0 + j;
+      const p01 = row0 + jn;
+      const p10 = row1 + j;
+      const p11 = row1 + jn;
+      indices.push(p00, p01, p11, p00, p11, p10);
+    }
+  }
+
+  // Cap start face (t=0, normal -X) and end face (inside CHS pipe, normal +T(thetaEnd))
+  const addCap = (t, sign) => {
+    const st = Math.sin(t);
+    const ct = Math.cos(t);
+    const cx = R * st;
+    const cz = zc + R * ct;
+    const nx = sign * ct;
+    const nz = -sign * st;
+    const centerIdx = positions.length / 3;
+    positions.push(cx, 0, cz);
+    normals.push(nx, 0, nz);
+    const ringStart = centerIdx + 1;
+    for (let j = 0; j < ringLen; j++) {
+      const [lz, ly] = profile[j];
+      positions.push(cx + lz * st, ly, cz + lz * ct);
+      normals.push(nx, 0, nz);
+    }
+    for (let j = 0; j < ringLen; j++) {
+      const jn = (j + 1) % ringLen;
+      const [lz0, ly0] = profile[j];
+      const [lz1, ly1] = profile[jn];
+      if (Math.abs(lz0 - lz1) < 1e-7 && Math.abs(ly0 - ly1) < 1e-7) continue;
+      if (sign < 0) {
+        indices.push(centerIdx, ringStart + jn, ringStart + j);
+      } else {
+        indices.push(centerIdx, ringStart + j, ringStart + jn);
+      }
+    }
+  };
+  addCap(0, -1);
+  addCap(thetaEnd, 1);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setIndex(indices);
+  geo.userData = { rMm, zcMm, thetaEnd, endDxMm, startZMm, endZMm };
+  return geo;
+}
+
+/**
  * Exact SSD 142(1)-C / SSD 144 elliptical wrought aluminium parapet rail cross-section.
  * Outer curve Eq. 1: x²/48² + y²/120² = 1 (x = vertical half-height 48mm, y = forward depth 120mm)
  * Inner curve Eq. 2: x²/43² + y²/110² = 1 (flat rear flange with recessed clamp groove)
@@ -1276,12 +1396,18 @@ export const PARAPET_MODELS = [
       const hasJoint = jointType !== 'none' && bays >= 1;
       const gapMm = jointType === 'type1' ? 10 : jointType === 'type2' ? 30 : jointType === 'type3a' ? 50 : 0;
       const jointX = bays >= 2 ? startX + S : 0;
+      const lastPostX = startX + spanLen;
+      const chsRadiusMm = 57.15; // 114.3 mm OD CHS
+      // Per PLAN OF END DETAIL: 750 mm from last post CL to outer face of 114.3×5 CHS
+      const chsCenterX = lastPostX + endOverhang - chsRadiusMm;
+      const straightEndX = hasEnd ? lastPostX : railEndX;
+      const straightTotalL = straightEndX - railStartX;
 
       for (let rIdx = 0; rIdx < railYs.length; rIdx++) {
         const ry = railYs[rIdx];
         if (hasJoint) {
           const leftLen = jointX - gapMm / 2 - railStartX;
-          const rightLen = railEndX - (jointX + gapMm / 2);
+          const rightLen = straightEndX - (jointX + gapMm / 2);
           addMesh(group, createHollowRhsGeoX(leftLen, 50, 100, 5), mat, {
             x: mm(railStartX + leftLen / 2),
             y: mm(ry),
@@ -1309,37 +1435,67 @@ export const PARAPET_MODELS = [
             dimsMm: `${blockLen} × 84 × 35 mm`,
           });
         } else {
-          addMesh(group, createHollowRhsGeoX(totalL, 50, 100, 5), mat, {
-            x: mm((railStartX + railEndX) / 2),
+          addMesh(group, createHollowRhsGeoX(straightTotalL, 50, 100, 5), mat, {
+            x: mm((railStartX + straightEndX) / 2),
             y: mm(ry),
             z: mm(railZCenter),
             name: `rail_${rIdx}`,
             label: '100×50×5 RHS Parapet Rail (SSD 141-B)',
-            dimsMm: `${Math.round(totalL)} × 100 × 50 mm`,
+            dimsMm: `${Math.round(straightTotalL)} × 100 × 50 mm`,
           });
         }
       }
 
-      // Optional curved end detail (114.3×5 CHS turned back at right end)
+      // Optional curved end detail (PLAN OF END DETAIL: rails curve rearward over 750mm into 114.3×5 CHS on post CL z=0)
       if (hasEnd) {
-        const endCapX = railEndX;
-        createCylMm(group, 57.15, 57.15, railYs[2] - railYs[0] + 50, mat, {
-          x: mm(endCapX),
+        const endDxMm = chsCenterX - lastPostX;
+        const curvedGeo = createCurvedRhsGeoXZ(endDxMm, railZCenter, 0, 50, 100, 9);
+        const { rMm, zcMm, thetaEnd } = curvedGeo.userData;
+        const drainArcDistMm = 72; // just outside CHS outer wall
+        const tDrain = Math.max(0, thetaEnd - drainArcDistMm / rMm);
+        const drainLz = 30;
+        const drainX = lastPostX + (rMm + drainLz) * Math.sin(tDrain);
+        const drainZ = zcMm + (rMm + drainLz) * Math.cos(tDrain);
+
+        for (let rIdx = 0; rIdx < railYs.length; rIdx++) {
+          const ry = railYs[rIdx];
+          addMesh(group, curvedGeo, mat, {
+            x: mm(lastPostX),
+            y: mm(ry),
+            z: 0,
+            name: `end_curved_rail_${rIdx}`,
+            label: 'Curved 100×50×5 RHS End Return (SSD 141-B)',
+            dimsMm: `100 × 50 × 5 thk · R=${Math.round(rMm)} mm`,
+            materialName: 'Grade S275J2H RHS · Curved End Return',
+          });
+          // 12 mm dia drain hole on underside near CHS end pipe
+          createCylMm(group, 6, 6, 1.5, mats.darkSteel, {
+            x: mm(drainX),
+            y: mm(ry - 25.1),
+            z: mm(drainZ),
+            name: `end_drain_hole_${rIdx}`,
+            label: 'Ø12 Drain Hole at End of Rail (SSD 141-B)',
+            dimsMm: 'Ø12 mm',
+          }, 12);
+        }
+
+        createCylMm(group, chsRadiusMm, chsRadiusMm, railYs[2] - railYs[0] + 50, mat, {
+          x: mm(chsCenterX),
           y: mm((railYs[0] + railYs[2]) / 2),
-          z: mm(railZCenter),
+          z: 0,
           name: 'end_chs_pipe',
           label: '114.3×5 CHS End Return Pipe (SSD 141-B)',
           dimsMm: `Ø114.3 × 5 thk × ${railYs[2] - railYs[0] + 50} mm`,
-        }, 20);
+        }, 24);
         // Welded 5mm end caps
         for (const ey of [railYs[0] - 25, railYs[2] + 25]) {
-          createCylMm(group, 57.15, 57.15, 5, mat, {
-            x: mm(endCapX),
+          createCylMm(group, chsRadiusMm, chsRadiusMm, 5, mat, {
+            x: mm(chsCenterX),
             y: mm(ey),
-            z: mm(railZCenter),
+            z: 0,
             name: 'end_chs_cap',
             label: '5 mm End Cap Plate',
-          }, 20);
+          }, 24);
         }
       }
 
@@ -1355,15 +1511,15 @@ export const PARAPET_MODELS = [
       }
 
       // Concrete edge plinth (400mm min wide, 250+ embedment depth, aligned with traffic face)
-      addConcretePlinth(group, totalL + 300, 420, 320, mats, {
+      addConcretePlinth(group, totalL + (hasEnd ? 450 : 300), 420, 320, mats, {
         zCenterMm: 10,
         label: 'Concrete Edge Plinth (≥400 mm wide, SSD 141-B)',
       });
 
       return {
         group,
-        dimensionsMm: { length: totalL + (hasEnd ? 114 : 0), width: 420, height: bpTopY + postH },
-        summary: `SSD 141-B · ${bays}×${S}mm bays · 3×100×50×5 RHS${hasJoint ? ` · ${jointType.toUpperCase()} Joint` : ''}${meshInfill !== 'none' ? ` + ${meshInfill.toUpperCase()} Mesh` : ''}`,
+        dimensionsMm: { length: totalL, width: 420, height: bpTopY + postH },
+        summary: `SSD 141-B · ${bays}×${S}mm bays · 3×100×50×5 RHS${hasEnd ? ' · Curved CHS End' : ''}${hasJoint ? ` · ${jointType.toUpperCase()} Joint` : ''}${meshInfill !== 'none' ? ` + ${meshInfill.toUpperCase()} Mesh` : ''}`,
       };
     },
   },
