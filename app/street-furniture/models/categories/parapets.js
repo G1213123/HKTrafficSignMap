@@ -2258,8 +2258,25 @@ export const PARAPET_MODELS = [
       const totalRailEnd = hasEndTrans ? startX + spanLen : startX + spanLen + overhang;
       const totalL = (startX + spanLen + (hasEndTrans ? transLen : overhang)) - totalRailStart;
 
-      // Full-height 152×152×37 UC posts + stiffeners + 410×430×40 baseplates + 8×M30 S.S. bolts
+      // Full-height 152×152×37 UC posts + exact Elevation E/G trapezoidal stiffener plates + 410×430×40 baseplates + 8×M30 S.S. bolts
       const ucGeo = createUCProfileGeoY(postH, ucWidth, ucDepth, flangeThk, 8.0);
+      const makeTrapezoidPlateX = (ptsMm, thkMm = 10) => {
+        const s = new THREE.Shape();
+        ptsMm.forEach(([x, y], idx) => {
+          if (idx === 0) s.moveTo(mm(x), mm(y));
+          else s.lineTo(mm(x), mm(y));
+        });
+        s.closePath();
+        const geo = new THREE.ExtrudeGeometry(s, { depth: mm(thkMm), bevelEnabled: false });
+        geo.translate(0, 0, -mm(thkMm / 2)); // centered on z=0
+        return geo;
+      };
+      // Elevation G: Rear (-Z) outer flange 10mm trapezoid (300 base -> 160 top, 215 tall)
+      const rearStiffGeo = makeTrapezoidPlateX([[-150, 0], [150, 0], [80, 215], [-80, 215]], 10);
+      // Elevation E / Section H: Front (+Z) inner flange 10mm split trapezoid wings (flanking 8mm UC web: ±4..±150, taper to ±65 @ 260, straight neck +55 -> 315)
+      const frontStiffLeftGeo = makeTrapezoidPlateX([[-150, 0], [-4, 0], [-4, 315], [-65, 315], [-65, 260]], 10);
+      const frontStiffRightGeo = makeTrapezoidPlateX([[4, 0], [150, 0], [65, 260], [65, 315], [4, 315]], 10);
+
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
         addMesh(group, ucGeo, mat, {
@@ -2270,14 +2287,34 @@ export const PARAPET_MODELS = [
           dimsMm: `154.4 × 161.8 × ${postH} mm`,
           materialName: 'Grade S355J0 UC · Hot-Dip Galvanized',
         });
-        // Lower 10mm welded stiffener plate on rear (-Z) flange aligned w/ web axis (x=0, Elev. E/G) — clears Rail 1 & all M30 bolts
-        createBoxMm(group, 10, 260, 69, mat, {
+        // Elevation G: 10mm trapezoidal stiffener welded flat to rear (-Z) outer flange face
+        addMesh(group, rearStiffGeo, mat, {
           x: mm(px),
-          y: mm(bpTopY + 130),
-          z: mm(-(ucDepth / 2 + 34.5)),
+          y: mm(bpTopY),
+          z: mm(-(ucDepth / 2 + 5)),
           name: `flange_stiff_rear_${i}`,
-          label: '10 thk Welded Rear Stiffener Plate (Elev. E/G)',
-          dimsMm: '69 × 260 × 10 mm thk',
+          label: '10 thk Rear Trapezoidal Stiffener Plate (Elev. G)',
+          dimsMm: '300→160 × 215 × 10 mm thk',
+          materialName: 'Grade S355J0 Mild Steel · Hot-Dip Galvanized',
+        });
+        // Elevation E / Section H: 10mm split trapezoidal stiffener wings welded flat to front (+Z) inner flange face
+        addMesh(group, frontStiffLeftGeo, mat, {
+          x: mm(px),
+          y: mm(bpTopY),
+          z: mm(postFrontZ - flangeThk - 5),
+          name: `flange_stiff_front_l_${i}`,
+          label: '10 thk Front Trapezoidal Stiffener Wing (Elev. E / Sec. H)',
+          dimsMm: '146→61 × 315 × 10 mm thk',
+          materialName: 'Grade S355J0 Mild Steel · Hot-Dip Galvanized',
+        });
+        addMesh(group, frontStiffRightGeo, mat, {
+          x: mm(px),
+          y: mm(bpTopY),
+          z: mm(postFrontZ - flangeThk - 5),
+          name: `flange_stiff_front_r_${i}`,
+          label: '10 thk Front Trapezoidal Stiffener Wing (Elev. E / Sec. H)',
+          dimsMm: '146→61 × 315 × 10 mm thk',
+          materialName: 'Grade S355J0 Mild Steel · Hot-Dip Galvanized',
         });
         // 8 thk post capping flush w/ top of 4th rail (bpTopY + 1380)
         createBoxMm(group, ucWidth, 8, ucDepth, mat, {
@@ -2316,7 +2353,7 @@ export const PARAPET_MODELS = [
         }
 
         const flangeBackZ = postFrontZ - flangeThk;
-        // Rail 1 (Bottom): 2× 130×62×8 gussets above & below rail + 4× M16×45 bolts (Elev. B)
+        // Rail 1 (Bottom): 2× 130×62×8 vertical gussets + 2× 130×50×8 horizontal gussets (Elev. B / Sec. A) + 4× M16 bolts through stiffener+flange+gusset
         for (const dy of [-81, 81]) {
           createBoxMm(group, 130, 62, 8, mat, {
             x: mm(px),
@@ -2327,8 +2364,18 @@ export const PARAPET_MODELS = [
             dimsMm: '130 × 62 × 8 mm thk',
           });
           for (const bx of [-33, 33]) {
-            addHorizontalGussetBolt(group, px + bx, railYs[0] + dy, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
+            addHorizontalGussetBolt(group, px + bx, railYs[0] + dy, flangeBackZ - 10, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (Elev. B, SSD 164)');
           }
+        }
+        for (const hy of [-54, 54]) {
+          createBoxMm(group, 130, 8, 50, mat, {
+            x: mm(px),
+            y: mm(railYs[0] + hy),
+            z: mm(postFrontZ + 8 + 25),
+            name: 'rail1_horiz_gusset',
+            label: '130×50×8 Horizontal Gusset Plate — S355J0 (Elev. B / Sec. A)',
+            dimsMm: '130 × 50 × 8 mm thk',
+          });
         }
         // Rail 2 & Rail 3: 240×130×8 gussets + 4× M16×45 bolts each (Elev. B)
         for (const rIdx of [1, 2]) {
