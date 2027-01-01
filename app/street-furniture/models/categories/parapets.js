@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   mm,
   addMesh,
@@ -929,36 +930,58 @@ function addVehicleMeshInfillPanel(group, xStartMm, xEndMm, heightMm, zFaceMm, r
  * Profile sits in YZ plane: traffic face at +Z, bottom at y = -wallHeightMm (below baseplate top y = 0).
  */
 function createPENConcreteWallGeo(lengthMm, concreteHeightMm = 800, topThickMm = 370, topSlopePct = 10) {
-  // SSD 161(1) / SSD 143 / SSD 144 Section A profile:
-  // Top surface y = 0 at traffic face corner (z = 0), falling away from traffic at topSlopePct%.
-  // Traffic face drops 500mm tapering out +53mm to z = +53, then R250 concave curve transitioning to kerb edge at z = +263 (+53+210), y = -800.
+  // SSD 161(1) / SSD 143 / SSD 144 Section A exact profile:
+  // Top traffic edge at (0, 0), falling away from traffic at topSlopePct%.
+  // Upper straight batter: (0, 0) -> B(53, -500).
+  // Lower straight kerb slope: B(53, -500) -> C(53 + 0.7*(H-500), -H) (i.e. (263, -800) at H=800).
+  // True circular R250 fillet tangent to both straight slopes at B.
   const yTopRear = -Math.round((topThickMm * topSlopePct) / 100);
-  const shape = new THREE.Shape();
-  // Shape coords: sx = -Z (rear = +topThick, traffic = 0 or negative), wait: easier to use sx = Z, then rotateY(-PI/2)
-  shape.moveTo(-topThickMm, -concreteHeightMm);
-  shape.lineTo(263, -concreteHeightMm); // bottom traffic edge (53 batter + 210 kerb slope)
-  shape.lineTo(263, -concreteHeightMm + 100); // 100mm kerb face upstand above deck
-  shape.quadraticCurveTo(95, -concreteHeightMm + 250, 53, -500); // smooth R250 concave curve
-  shape.lineTo(0, 0); // 53mm batter over 500mm
-  shape.lineTo(-topThickMm, yTopRear); // 10% fall away from traffic
-  shape.closePath();
+  const lowerH = Math.max(50, concreteHeightMm - 500);
+  const zToe = 53 + lowerH * (210 / 300);
+  const rFillet = 250;
 
-  // Scale mm -> m
+  const pA = new THREE.Vector2(0, 0);
+  const pB = new THREE.Vector2(53, -500);
+  const pC = new THREE.Vector2(zToe, -concreteHeightMm);
+  const u = new THREE.Vector2().subVectors(pA, pB).normalize();
+  const v = new THREE.Vector2().subVectors(pC, pB).normalize();
+  const halfAng = Math.acos(THREE.MathUtils.clamp(u.dot(v), -0.999, 0.999)) / 2;
+  const tanDist = rFillet / Math.tan(halfAng);
+  const pT1 = pB.clone().addScaledVector(u, tanDist); // upper tangent point on batter
+  const pT2 = pB.clone().addScaledVector(v, tanDist); // lower tangent point on kerb slope
+  const bis = new THREE.Vector2().addVectors(u, v).normalize();
+  const pO = pB.clone().addScaledVector(bis, rFillet / Math.sin(halfAng)); // circle center on traffic side
+
+  let aStart = Math.atan2(pT2.y - pO.y, pT2.x - pO.x);
+  let aEnd = Math.atan2(pT1.y - pO.y, pT1.x - pO.x);
+  // Shortest arc sweep from T2 up to T1 (clockwise around O on the +Z traffic side)
+  let delta = aEnd - aStart;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+
   const scaled = new THREE.Shape();
-  const pts = shape.getPoints(18);
-  pts.forEach((p, idx) => {
-    if (idx === 0) scaled.moveTo(mm(p.x * 1000 / 1000), mm(p.y));
-    else scaled.lineTo(mm(p.x), mm(p.y));
-  });
+  scaled.moveTo(mm(-topThickMm), mm(-concreteHeightMm));
+  scaled.lineTo(mm(zToe), mm(-concreteHeightMm));
+  scaled.lineTo(mm(pT2.x), mm(pT2.y));
+  const arcSegs = 20;
+  for (let i = 1; i <= arcSegs; i++) {
+    const a = aStart + delta * (i / arcSegs);
+    scaled.lineTo(mm(pO.x + rFillet * Math.cos(a)), mm(pO.y + rFillet * Math.sin(a)));
+  }
+  scaled.lineTo(mm(pA.x), mm(pA.y));
+  scaled.lineTo(mm(-topThickMm), mm(yTopRear));
   scaled.closePath();
 
-  const geo = new THREE.ExtrudeGeometry(scaled, {
+  const rawGeo = new THREE.ExtrudeGeometry(scaled, {
     depth: mm(lengthMm),
     bevelEnabled: false,
-    curveSegments: 16,
   });
-  geo.rotateY(-Math.PI / 2);
-  geo.translate(mm(lengthMm / 2), 0, 0);
+  rawGeo.rotateY(-Math.PI / 2);
+  rawGeo.translate(mm(lengthMm / 2), 0, 0);
+  // Smooth only across the ~1.5° R250 arc steps while keeping sharp wall edges crisp
+  const geo = toCreasedNormals(rawGeo, THREE.MathUtils.degToRad(25));
+  rawGeo.dispose();
+  geo.userData = { pT1, pT2, pO, rFillet, zToe };
   return geo;
 }
 
