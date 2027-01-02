@@ -245,6 +245,78 @@ function createAlumEllipticalRailGeoX(lengthMm) {
 }
 
 /**
+ * Horizontal flat plate (normal along Y) with circular or X-slotted through-holes.
+ * Hole coords { x, z, r } or { x, z, slotLenX, slotW } are in plate-local mm relative to center.
+ */
+function createPlateWithHolesGeoY(widthXMm, thickYMm, depthZMm, holes = [], curveSegments = 16) {
+  const hw = mm(widthXMm / 2);
+  const hd = mm(depthZMm / 2);
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hd);
+  shape.lineTo(hw, -hd);
+  shape.lineTo(hw, hd);
+  shape.lineTo(-hw, hd);
+  shape.closePath();
+
+  for (const h of holes) {
+    const hole = new THREE.Path();
+    // rotateX(-PI/2) maps (sx, sy, sz) -> (sx, sz, -sy), so local +z is shape -sy
+    const sy = mm(-h.z);
+    if (h.slotLenX && h.slotW && h.slotLenX > h.slotW) {
+      const r = mm(h.slotW / 2);
+      const dx = mm((h.slotLenX - h.slotW) / 2);
+      const cx = mm(h.x);
+      hole.moveTo(cx - dx, sy + r);
+      hole.lineTo(cx + dx, sy + r);
+      hole.absarc(cx + dx, sy, r, Math.PI / 2, -Math.PI / 2, true);
+      hole.lineTo(cx - dx, sy - r);
+      hole.absarc(cx - dx, sy, r, -Math.PI / 2, Math.PI / 2, true);
+    } else {
+      hole.absarc(mm(h.x), sy, mm(h.r), 0, Math.PI * 2, true);
+    }
+    shape.holes.push(hole);
+  }
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: mm(thickYMm),
+    bevelEnabled: false,
+    curveSegments,
+  });
+  geo.translate(0, 0, -mm(thickYMm / 2));
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+/**
+ * Vertical flat plate (normal along Z) with circular through-holes.
+ * Hole coords { x, y, r } are in plate-local mm relative to center.
+ */
+function createPlateWithHolesGeoZ(widthXMm, heightYMm, thickZMm, holes = [], curveSegments = 16) {
+  const hw = mm(widthXMm / 2);
+  const hh = mm(heightYMm / 2);
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -hh);
+  shape.lineTo(hw, -hh);
+  shape.lineTo(hw, hh);
+  shape.lineTo(-hw, hh);
+  shape.closePath();
+
+  for (const h of holes) {
+    const hole = new THREE.Path();
+    hole.absarc(mm(h.x), mm(h.y), mm(h.r), 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+  }
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: mm(thickZMm),
+    bevelEnabled: false,
+    curveSegments,
+  });
+  geo.translate(0, 0, -mm(thickZMm / 2));
+  return geo;
+}
+
+/**
  * Exact SSD 142(1)-C Detail 3: 94 × 30 × 6 thk extruded twin-chamber aluminium hollow section.
  * Shape in (sz = Z depth [0..30], sy = Y height [-47..+47]), extruded lengthMm (156mm) along X.
  */
@@ -593,8 +665,13 @@ function addPedParapetBase(group, pxMm, baseType, mat, mats) {
       dimsMm: '170 × 170 × 10 mm',
       materialName: 'Cement / Sand Grout Bedding (≥40 N/mm²)',
     });
-    // 150x150x15 thk baseplate
-    createBoxMm(group, 150, 15, 150, mat, {
+    // 150x150x15 thk baseplate with 4× Ø14 bolt holes on 100×100 pattern
+    addMesh(group, createPlateWithHolesGeoY(150, 15, 150, [
+      { x: -50, z: -50, r: 7 },
+      { x: 50, z: -50, r: 7 },
+      { x: -50, z: 50, r: 7 },
+      { x: 50, z: 50, r: 7 },
+    ]), mat, {
       x: mm(pxMm),
       y: mm(17.5),
       name: 'base_plate',
@@ -610,9 +687,13 @@ function addPedParapetBase(group, pxMm, baseType, mat, mats) {
         });
       }
     }
-    // Embedded anchor plates (2x 150x30x5 along X) + 2x 130x10x5 tie plates along Z (SSD 71-B)
+    // Embedded anchor plates (2x 150x30x5 along X, 2× Ø14 bolt holes each) + 2x 130x10x5 tie plates along Z (SSD 71-B)
+    const pedAnchorPlateGeo = createPlateWithHolesGeoY(150, 5, 30, [
+      { x: -50, z: 0, r: 7 },
+      { x: 50, z: 0, r: 7 },
+    ]);
     for (const sz of [-50, 50]) {
-      createBoxMm(group, 150, 5, 30, mats.galvanizedSteel, {
+      addMesh(group, pedAnchorPlateGeo, mats.galvanizedSteel, {
         x: mm(pxMm),
         y: mm(-195),
         z: mm(sz),
@@ -735,8 +816,12 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
   for (const px of postXsMm) {
     if (Math.abs(px - startXMm) < 60 || Math.abs(px - endXMm) < 60) continue;
 
-    // 5mm thk stainless backing plate flush on post front face (z = +20..+25)
-    createBoxMm(group, 40, 70, 5, mats.stainlessSteel, {
+    // 5mm thk stainless backing plate flush on post front face (z = +20..+25) with 2× Ø9 bolt holes
+    const backingPlateGeo = createPlateWithHolesGeoZ(40, 70, 5, [
+      { x: 0, y: -17.5, r: 4.5 },
+      { x: 0, y: 17.5, r: 4.5 },
+    ]);
+    addMesh(group, backingPlateGeo, mats.stainlessSteel, {
       x: mm(px),
       y: mm(hrY - 55),
       z: mm(22.5),
@@ -782,8 +867,10 @@ function addSSD102Handrail(group, startXMm, endXMm, postXsMm, mats) {
 function addRailPostLugBracket(group, xMm, yMm, postFrontZ, gapZ, mat, mats, drawingRef, { lugWidthX = 90 } = {}) {
   const zMid = postFrontZ + gapZ / 2;
   const tabThk = 10;
-  // Upper horizontal tab welded to post front face
-  createBoxMm(group, lugWidthX, tabThk, gapZ - 2, mat, {
+  // Upper horizontal tab welded to post front face (40×18 slotted hole for M16 bolt)
+  addMesh(group, createPlateWithHolesGeoY(lugWidthX, tabThk, gapZ - 2, [
+    { x: 0, z: 1, slotLenX: 40, slotW: 18 },
+  ]), mat, {
     x: mm(xMm),
     y: mm(yMm + 8),
     z: mm(postFrontZ + (gapZ - 2) / 2),
@@ -799,8 +886,10 @@ function addRailPostLugBracket(group, xMm, yMm, postFrontZ, gapZ, mat, mats, dra
     name: 'lug_nylon_washer',
     label: `Nylon Insulating Washer (${drawingRef})`,
   }, 16);
-  // Lower horizontal tab welded to rail rear face
-  createBoxMm(group, lugWidthX, tabThk, gapZ - 2, mat, {
+  // Lower horizontal tab welded to rail rear face (Ø18 hole for M16 bolt)
+  addMesh(group, createPlateWithHolesGeoY(lugWidthX, tabThk, gapZ - 2, [
+    { x: 0, z: -1, r: 9 },
+  ]), mat, {
     x: mm(xMm),
     y: mm(yMm - 5),
     z: mm(postFrontZ + gapZ - (gapZ - 2) / 2),
@@ -887,7 +976,14 @@ function addSteelRailJoint(group, jointXMm, railYMm, railZCenterMm, jointType, m
   const blockLen = jointType === 'type1' ? 410 : jointType === 'type2' ? 450 : 550;
   const halfGap = gapMm / 2;
 
-  createBoxMm(group, blockLen, 35, 84, mats.darkSteel, {
+  // 4 Nos. M24×86 S.S. bolts: 2 on each rail side at ±(halfGap+60) and ±(halfGap+160)
+  const offsets = [
+    -(halfGap + 160),
+    -(halfGap + 60),
+    halfGap + 60,
+    halfGap + 160,
+  ];
+  addMesh(group, createPlateWithHolesGeoY(blockLen, 35, 84, offsets.map((dx) => ({ x: dx, z: 0, r: 14 }))), mats.darkSteel, {
     x: mm(jointXMm),
     y: mm(railYMm),
     z: mm(railZCenterMm),
@@ -896,13 +992,6 @@ function addSteelRailJoint(group, jointXMm, railYMm, railZCenterMm, jointType, m
     dimsMm: `${blockLen} × 84 × 35 mm`,
   });
 
-  // 4 Nos. M24×86 S.S. bolts: 2 on each rail side at ±(halfGap+60) and ±(halfGap+160)
-  const offsets = [
-    -(halfGap + 160),
-    -(halfGap + 60),
-    halfGap + 60,
-    halfGap + 160,
-  ];
   const rNut = 36 / Math.sqrt(3); // M24 AF 36 mm
   const railHalfH = 25; // 100×50×5 RHS height = 50 mm
 
@@ -973,7 +1062,17 @@ function addAlumRailJoint(group, jointXMm, railYMm, railBackZMm, jointType, mats
   const pitch = jointType === 'type3a' ? 70 : 40;
 
   // 80 mm tall × 14 mm thick splice bar seated inside elliptical hollow cavity (behind rear web z=26)
-  createBoxMm(group, spliceLen, 80, 14, mats.aluminium, {
+  const spliceHoles = [];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 5; k++) {
+      spliceHoles.push({
+        x: side * (halfGap + firstOff + k * pitch),
+        y: k % 2 === 0 ? 16 : -16,
+        r: 8.5,
+      });
+    }
+  }
+  addMesh(group, createPlateWithHolesGeoZ(spliceLen, 80, 14, spliceHoles), mats.aluminium, {
     x: mm(jointXMm),
     y: mm(railYMm),
     z: mm(railBackZMm + 33),
@@ -1616,6 +1715,22 @@ export const PARAPET_MODELS = [
       const totalL = railEndX - railStartX;
 
       // Posts + 310×260×25 baseplates + 5×M24 S.S. bolts (Section B)
+      const boltCoords = [
+        [-120, -90],
+        [120, -90],
+        [-120, 100],
+        [0, 100],
+        [120, 100],
+      ];
+      // Base plate & anchor plate centered at z=+5mm, so local hole z = bz - 5
+      const basePlateGeo = createPlateWithHolesGeoY(310, bpH, 260, [
+        ...boltCoords.map(([bx, bz]) => ({ x: bx, z: bz - 5, r: 14 })),
+        { x: 0, z: 0, r: 25 }, // Ø50 central grout hole (SSD 141-B)
+      ]);
+      const anchorPlateGeo = createPlateWithHolesGeoY(310, 6, 260, [
+        ...boltCoords.map(([bx, bz]) => ({ x: bx, z: bz - 5, r: 14 })),
+        { x: 0, z: 0, r: 50 }, // Ø100 central hole (SSD 141-B)
+      ]);
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
         // 120×120×6.3 SHS post
@@ -1645,7 +1760,7 @@ export const PARAPET_MODELS = [
           dimsMm: '330 × 280 × 20 mm (10–30 mm spec)',
         });
         // 310(X) × 260(Z) × 25 baseplate (Section B: 35|120|120|35 along X; 35|90|100|35 along Z -> z=[-125..+135])
-        createBoxMm(group, 310, bpH, 260, mat, {
+        addMesh(group, basePlateGeo, mat, {
           x: mm(px),
           y: mm(beddingH + bpH / 2),
           z: mm(5),
@@ -1654,13 +1769,6 @@ export const PARAPET_MODELS = [
           dimsMm: '310 × 260 × 25 mm thk',
         });
         // 5 Nos. M24 S.S. holding down bolts (Section B: 2 rear at z=-90, 3 front at z=+100)
-        const boltCoords = [
-          [-120, -90],
-          [120, -90],
-          [-120, 100],
-          [0, 100],
-          [120, 100],
-        ];
         for (const [bx, bz] of boltCoords) {
           addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY + 253, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 141-B Section B)',
@@ -1668,7 +1776,7 @@ export const PARAPET_MODELS = [
           });
         }
         // Anchor plate embedded 250 min below plinth top (310×260×6 centered at z=+5)
-        createBoxMm(group, 310, 6, 260, mats.galvanizedSteel, {
+        addMesh(group, anchorPlateGeo, mats.galvanizedSteel, {
           x: mm(px),
           y: mm(-250),
           z: mm(5),
@@ -1919,13 +2027,6 @@ export const PARAPET_MODELS = [
           label: 'Cement/Sand Grout Bedding (SSD 142(1)-C)',
           dimsMm: '292 × 330 × 20 mm',
         });
-        createBoxMm(group, 272, bpH, 310, alum, {
-          x: mm(px),
-          y: mm(beddingH + bpH / 2),
-          name: `base_plate_${i}`,
-          label: '272×310×25 Aluminium Base Plate (Plan of Base Plate)',
-          dimsMm: '272 × 310 × 25 mm thk',
-        });
         // 5× M24 S.S. holding down bolts (Plan of Base Plate: 36|100|100|36 along X; 36|238|36 along Z)
         // Rear row (z=-119): 2 bolts at x=±100; Front row (z=+119): 3 bolts at x=-100, 0, +100
         const boltCoords = [
@@ -1935,13 +2036,21 @@ export const PARAPET_MODELS = [
           [0, 119],
           [100, 119],
         ];
+        const boltHoles = boltCoords.map(([bx, bz]) => ({ x: bx, z: bz, r: 14 }));
+        addMesh(group, createPlateWithHolesGeoY(272, bpH, 310, boltHoles), alum, {
+          x: mm(px),
+          y: mm(beddingH + bpH / 2),
+          name: `base_plate_${i}`,
+          label: '272×310×25 Aluminium Base Plate (Plan of Base Plate)',
+          dimsMm: '272 × 310 × 25 mm thk',
+        });
         for (const [bx, bz] of boltCoords) {
           addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY + 253, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 142(1)-C)',
             anchorPlateBottomY: -253,
           });
         }
-        createBoxMm(group, 272, 6, 310, mats.galvanizedSteel, {
+        addMesh(group, createPlateWithHolesGeoY(272, 6, 310, boltHoles), mats.galvanizedSteel, {
           x: mm(px),
           y: mm(-250),
           isFooting: true,
@@ -2157,6 +2266,20 @@ export const PARAPET_MODELS = [
       const totalRailEndX = hasEnd ? railFlatEndX + realEndLen : railFlatEndX;
       const totalL = totalRailEndX - railStartX;
 
+      const ssd143BoltHoles = [
+        { x: -66, z: -56, r: 10 },
+        { x: 66, z: -56, r: 10 },
+        { x: -66, z: 56, r: 10 },
+        { x: 66, z: 56, r: 10 },
+      ];
+      const ssd143BasePlateGeo = createPlateWithHolesGeoY(180, bpH, 160, [
+        ...ssd143BoltHoles,
+        { x: 0, z: 0, r: 12.5 }, // Ø25 central grout hole (SSD 143 Section B-B)
+      ]);
+      const ssd143AnchorPlateGeo = createPlateWithHolesGeoY(180, 6, 160, [
+        ...ssd143BoltHoles,
+        { x: 0, z: 0, r: 25 }, // Ø50 central hole (SSD 143 Section A-A)
+      ]);
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
         createBoxMm(group, 90, postH, 50, mat, {
@@ -2180,7 +2303,7 @@ export const PARAPET_MODELS = [
           label: 'Grout Bedding (10–30 mm, SSD 143)',
         });
         // Section B-B: 180(X) × 160(Z) × 25 thk baseplate
-        createBoxMm(group, 180, bpH, 160, mat, {
+        addMesh(group, ssd143BasePlateGeo, mat, {
           x: mm(px),
           y: mm(wallH + beddingH + bpH / 2),
           name: `base_plate_${i}`,
@@ -2196,7 +2319,7 @@ export const PARAPET_MODELS = [
             });
           }
         }
-        createBoxMm(group, 180, 6, 160, mats.galvanizedSteel, {
+        addMesh(group, ssd143AnchorPlateGeo, mats.galvanizedSteel, {
           x: mm(px),
           y: mm(wallH - 180),
           isFooting: true,
@@ -2429,7 +2552,15 @@ export const PARAPET_MODELS = [
           name: `bedding_${i}`,
           label: 'Grout Bedding (SSD 144)',
         });
-        createBoxMm(group, bpX, bpH, 200, alum, {
+        // Section C-C: 30mm edge margins -> z=±70; end x=±45 (4 bolts), int x=0 (2 bolts)
+        const bxList = isEndPost ? [-45, 45] : [0];
+        const bpHoles = [];
+        for (const bx of bxList) {
+          for (const bz of [-70, 70]) {
+            bpHoles.push({ x: bx, z: bz, r: 12 });
+          }
+        }
+        addMesh(group, createPlateWithHolesGeoY(bpX, bpH, 200, bpHoles), alum, {
           x: mm(px),
           y: mm(wallH + beddingH + bpH / 2),
           z: 0,
@@ -2437,8 +2568,6 @@ export const PARAPET_MODELS = [
           label: `${isEndPost ? 'End' : 'Intermediate'} Base Plate (SSD 144 Section C-C)`,
           dimsMm: `${bpX} × 200 × 18 mm`,
         });
-        // Section C-C: 30mm edge margins -> z=±70; end x=±45 (4 bolts), int x=0 (2 bolts)
-        const bxList = isEndPost ? [-45, 45] : [0];
         for (const bx of bxList) {
           for (const bz of [-70, 70]) {
             addAnchorBoltSet(group, px + bx, bz, bpTopY, 200, 20, mats, {
@@ -2714,17 +2843,25 @@ export const PARAPET_MODELS = [
           label: 'Tapered Post Rear Flange',
         });
         // 8 thk post capping flush w/ top of upper rail (railYs[1] + 50 = bpTopY + 665)
-        createBoxMm(group, 152.4, 8, 100, mat, {
+        const railTopY = railYs[1] + 50;
+        const topGussetCenterZ = postFrontZ + 8 + 50 - 65; // spans [-142 .. -12]
+        const topBoltZ = topGussetCenterZ - 65 + 30;
+        const capCenterZ = postFrontZ - 50;
+        addMesh(group, createPlateWithHolesGeoY(152.4, 8, 100, [
+          { x: -33, z: topBoltZ - capCenterZ, r: 10 },
+          { x: 33, z: topBoltZ - capCenterZ, r: 10 },
+        ]), mat, {
           x: mm(px),
           y: mm(bpTopY + postH + 4),
-          z: mm(postFrontZ - 50),
+          z: mm(capCenterZ),
           name: `post_cap_${i}`,
           label: '8 thk Post Capping Plate (S355J0)',
         });
         // Plan C: 130×130×8 top horizontal gusset (80mm over post + 50mm welded onto rail top)
-        const railTopY = railYs[1] + 50;
-        const topGussetCenterZ = postFrontZ + 8 + 50 - 65; // spans [-142 .. -12]
-        createBoxMm(group, 130, 8, 130, mat, {
+        addMesh(group, createPlateWithHolesGeoY(130, 8, 130, [
+          { x: -33, z: topBoltZ - topGussetCenterZ, r: 10 },
+          { x: 33, z: topBoltZ - topGussetCenterZ, r: 10 },
+        ]), mat, {
           x: mm(px),
           y: mm(railTopY + 4),
           z: mm(topGussetCenterZ),
@@ -2733,7 +2870,6 @@ export const PARAPET_MODELS = [
           dimsMm: '130 × 130 × 8 mm thk',
         });
         // 2× M16×50 vertical S.S. bolts through top gusset & post capping (Plan C: x=±33, 30mm from rear edge)
-        const topBoltZ = topGussetCenterZ - 65 + 30;
         for (const bx of [-33, 33]) {
           createCylMm(group, 13.8, 13.8, 10, mats.stainlessSteel, {
             x: mm(px + bx),
@@ -2752,7 +2888,12 @@ export const PARAPET_MODELS = [
         }
 
         // Lower Rail (Rail 0) — 240×130×8 gusset + 4× M16×45 bolts (Elevation B: x=±33, y=ry±85)
-        createBoxMm(group, 130, 240, 8, mat, {
+        addMesh(group, createPlateWithHolesGeoZ(130, 240, 8, [
+          { x: -33, y: -85, r: 10 },
+          { x: -33, y: 85, r: 10 },
+          { x: 33, y: -85, r: 10 },
+          { x: 33, y: 85, r: 10 },
+        ]), mat, {
           x: mm(px),
           y: mm(railYs[0]),
           z: mm(postFrontZ + 4),
@@ -2767,7 +2908,10 @@ export const PARAPET_MODELS = [
         }
 
         // Upper Rail (Rail 1) — 170×130×8 gusset (flush w/ rail top, 70mm below) + 2× M16×45 bolts (Elev. B)
-        createBoxMm(group, 130, 170, 8, mat, {
+        addMesh(group, createPlateWithHolesGeoZ(130, 170, 8, [
+          { x: -33, y: -50, r: 10 },
+          { x: 33, y: -50, r: 10 },
+        ]), mat, {
           x: mm(px),
           y: mm(railYs[1] - 35),
           z: mm(postFrontZ + 4),
@@ -2804,14 +2948,6 @@ export const PARAPET_MODELS = [
           label: 'Cement/Sand Grout Bedding (10–30 mm tapered, SSD 161)',
           dimsMm: '516 × 250→276 × 10 mm min (rear) tapered on 10% slope',
         });
-        createBoxMm(group, 500, bpH, 250, mat, {
-          x: mm(px),
-          y: mm(wallH + beddingH + bpH / 2),
-          z: mm(bpCenterZ),
-          name: `base_plate_${i}`,
-          label: '500×250×25 Base Plate — S355J0 (Section D)',
-          dimsMm: '500 × 250 × 25 mm thk',
-        });
 
         // Section D: 6 Nos. M24 S.S. holding down bolts (2 rear at x=±210; 4 front at x=±210, ±110)
         const boltCoords = [
@@ -2822,6 +2958,18 @@ export const PARAPET_MODELS = [
           [110, frontBoltZ],
           [210, frontBoltZ],
         ];
+        addMesh(group, createPlateWithHolesGeoY(500, bpH, 250, boltCoords.map(([bx, bz]) => ({
+          x: bx,
+          z: bz - bpCenterZ,
+          r: 14,
+        }))), mat, {
+          x: mm(px),
+          y: mm(wallH + beddingH + bpH / 2),
+          z: mm(bpCenterZ),
+          name: `base_plate_${i}`,
+          label: '500×250×25 Base Plate — S355J0 (Section D)',
+          dimsMm: '500 × 250 × 25 mm thk',
+        });
         for (const [bx, bz] of boltCoords) {
           addAnchorBoltSet(group, px + bx, bz, bpTopY, 375, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 161 Section D)',
@@ -2829,8 +2977,18 @@ export const PARAPET_MODELS = [
           });
         }
         // Section E: 2× 500×70×25 anchor plates + 3 cross bars (12×12 at x=±160, 20×12 at x=0)
-        for (const bz of [rearBoltZ, frontBoltZ]) {
-          createBoxMm(group, 500, 25, 70, mats.galvanizedSteel, {
+        const rearAnchorGeo = createPlateWithHolesGeoY(500, 25, 70, [
+          { x: -210, z: 0, r: 14 },
+          { x: 210, z: 0, r: 14 },
+        ]);
+        const frontAnchorGeo = createPlateWithHolesGeoY(500, 25, 70, [
+          { x: -210, z: 0, r: 14 },
+          { x: -110, z: 0, r: 14 },
+          { x: 110, z: 0, r: 14 },
+          { x: 210, z: 0, r: 14 },
+        ]);
+        for (const [bz, aGeo] of [[rearBoltZ, rearAnchorGeo], [frontBoltZ, frontAnchorGeo]]) {
+          addMesh(group, aGeo, mats.galvanizedSteel, {
             x: mm(px),
             y: mm(wallH - 350),
             z: mm(bz),
@@ -2933,22 +3091,36 @@ export const PARAPET_MODELS = [
       const ucGeo = createUCProfileGeoY(postH, ucWidth, ucDepth, flangeThk, 8.0);
       const postHC = 995 - 8; // 987 + 8mm cap = 995mm flush w/ top of Rail 3 (SSD 165 Section C)
       const ucGeoC = hasEndTrans ? createUCProfileGeoY(postHC, ucWidth, ucDepth, flangeThk, 8.0) : null;
-      const makeTrapezoidPlateX = (ptsMm, thkMm = 10) => {
+      const makeTrapezoidPlateX = (ptsMm, thkMm = 10, holes = []) => {
         const s = new THREE.Shape();
         ptsMm.forEach(([x, y], idx) => {
           if (idx === 0) s.moveTo(mm(x), mm(y));
           else s.lineTo(mm(x), mm(y));
         });
         s.closePath();
-        const geo = new THREE.ExtrudeGeometry(s, { depth: mm(thkMm), bevelEnabled: false });
+        for (const h of holes) {
+          const hole = new THREE.Path();
+          hole.absarc(mm(h.x), mm(h.y), mm(h.r), 0, Math.PI * 2, true);
+          s.holes.push(hole);
+        }
+        const geo = new THREE.ExtrudeGeometry(s, { depth: mm(thkMm), bevelEnabled: false, curveSegments: 16 });
         geo.translate(0, 0, -mm(thkMm / 2)); // centered on z=0
         return geo;
       };
       // Elevation G: Rear (-Z) outer flange 10mm trapezoid (300 base -> 160 top, 215 tall)
       const rearStiffGeo = makeTrapezoidPlateX([[-150, 0], [150, 0], [80, 215], [-80, 215]], 10);
       // Elevation E / Section H: Front (+Z) inner flange 10mm split trapezoid wings (flanking 8mm UC web: ±4..±150, taper to ±65 @ 260, straight neck +55 -> 315)
-      const frontStiffLeftGeo = makeTrapezoidPlateX([[-150, 0], [-4, 0], [-4, 315], [-65, 315], [-65, 260]], 10);
-      const frontStiffRightGeo = makeTrapezoidPlateX([[4, 0], [150, 0], [65, 260], [65, 315], [4, 315]], 10);
+      // Holes match Rail 1 gusset M16 bolts at y = (railYs[0] ± 81) - bpTopY = 114, 276 mm
+      const rail1BoltYLow = railYs[0] - 81 - bpTopY;
+      const rail1BoltYHigh = railYs[0] + 81 - bpTopY;
+      const frontStiffLeftGeo = makeTrapezoidPlateX([[-150, 0], [-4, 0], [-4, 315], [-65, 315], [-65, 260]], 10, [
+        { x: -33, y: rail1BoltYLow, r: 10 },
+        { x: -33, y: rail1BoltYHigh, r: 10 },
+      ]);
+      const frontStiffRightGeo = makeTrapezoidPlateX([[4, 0], [150, 0], [65, 260], [65, 315], [4, 315]], 10, [
+        { x: 33, y: rail1BoltYLow, r: 10 },
+        { x: 33, y: rail1BoltYHigh, r: 10 },
+      ]);
 
       const postEntries = [];
       for (let i = 0; i <= bays; i++) {
@@ -2999,16 +3171,23 @@ export const PARAPET_MODELS = [
           materialName: 'Grade S355J0 Mild Steel · Hot-Dip Galvanized',
         });
         // 8 thk post capping flush w/ top of top rail (bpTopY + 1380 for Sec. D, bpTopY + 995 for Sec. C)
-        createBoxMm(group, ucWidth, 8, ucDepth, mat, {
+        const topRailTopY = railYs[isSectionC ? 2 : 3] + 50;
+        const topGussetCenterZ = postFrontZ + 8 + 50 - 65; // spans [+8.9 .. +138.9]
+        const topBoltZ = topGussetCenterZ - 65 + 30;
+        addMesh(group, createPlateWithHolesGeoY(ucWidth, 8, ucDepth, [
+          { x: -33, z: topBoltZ, r: 10 },
+          { x: 33, z: topBoltZ, r: 10 },
+        ]), mat, {
           x: mm(px),
           y: mm(bpTopY + pH + 4),
           name: `post_cap_${i}`,
           label: '8 thk Post Capping Plate',
         });
         // Plan C: 130×130×8 top horizontal gusset (80mm over post + 50mm welded onto top rail)
-        const topRailTopY = railYs[isSectionC ? 2 : 3] + 50;
-        const topGussetCenterZ = postFrontZ + 8 + 50 - 65; // spans [+8.9 .. +138.9]
-        createBoxMm(group, 130, 8, 130, mat, {
+        addMesh(group, createPlateWithHolesGeoY(130, 8, 130, [
+          { x: -33, z: topBoltZ - topGussetCenterZ, r: 10 },
+          { x: 33, z: topBoltZ - topGussetCenterZ, r: 10 },
+        ]), mat, {
           x: mm(px),
           y: mm(topRailTopY + 4),
           z: mm(topGussetCenterZ),
@@ -3016,7 +3195,6 @@ export const PARAPET_MODELS = [
           label: `130×130×8 Top Gusset Plate (Plan C, ${isSectionC ? 'SSD 165' : 'SSD 164'})`,
           dimsMm: '130 × 130 × 8 mm thk',
         });
-        const topBoltZ = topGussetCenterZ - 65 + 30;
         for (const bx of [-33, 33]) {
           createCylMm(group, 13.8, 13.8, 10, mats.stainlessSteel, {
             x: mm(px + bx),
@@ -3035,9 +3213,23 @@ export const PARAPET_MODELS = [
         }
 
         const flangeBackZ = postFrontZ - flangeThk;
+        const rail1GussetGeo = createPlateWithHolesGeoZ(130, 62, 8, [
+          { x: -33, y: 0, r: 10 },
+          { x: 33, y: 0, r: 10 },
+        ]);
+        const rail240GussetGeo = createPlateWithHolesGeoZ(130, 240, 8, [
+          { x: -33, y: -85, r: 10 },
+          { x: -33, y: 85, r: 10 },
+          { x: 33, y: -85, r: 10 },
+          { x: 33, y: 85, r: 10 },
+        ]);
+        const rail170GussetGeo = createPlateWithHolesGeoZ(130, 170, 8, [
+          { x: -33, y: -50, r: 10 },
+          { x: 33, y: -50, r: 10 },
+        ]);
         // Rail 1 (Bottom): 2× 130×62×8 vertical gussets + 2× 130×50×8 horizontal gussets (Elev. B / Sec. A) + 4× M16 bolts through stiffener+flange+gusset
         for (const dy of [-81, 81]) {
-          createBoxMm(group, 130, 62, 8, mat, {
+          addMesh(group, rail1GussetGeo, mat, {
             x: mm(px),
             y: mm(railYs[0] + dy),
             z: mm(postFrontZ + 4),
@@ -3062,7 +3254,7 @@ export const PARAPET_MODELS = [
         // Rail 2 & Rail 3: 240×130×8 gussets + 4× M16×45 bolts each (on Sec. C, Rail 3 is top rail so 170×130×8 flush w/ top)
         for (const rIdx of [1, 2]) {
           if (isSectionC && rIdx === 2) {
-            createBoxMm(group, 130, 170, 8, mat, {
+            addMesh(group, rail170GussetGeo, mat, {
               x: mm(px),
               y: mm(railYs[2] - 35),
               z: mm(postFrontZ + 4),
@@ -3074,7 +3266,7 @@ export const PARAPET_MODELS = [
               addHorizontalGussetBolt(group, px + bx, railYs[2] - 85, flangeBackZ, postFrontZ + 8, mats, 'M16×45 S.S. Bolt (SSD 165 Sec. C)');
             }
           } else {
-            createBoxMm(group, 130, 240, 8, mat, {
+            addMesh(group, rail240GussetGeo, mat, {
               x: mm(px),
               y: mm(railYs[rIdx]),
               z: mm(postFrontZ + 4),
@@ -3091,7 +3283,7 @@ export const PARAPET_MODELS = [
         }
         // Rail 4 (Top on Sec. D only): 170×130×8 gusset (flush w/ top, 70mm below) + 2× M16×45 bolts (Elev. B)
         if (!isSectionC) {
-          createBoxMm(group, 130, 170, 8, mat, {
+          addMesh(group, rail170GussetGeo, mat, {
             x: mm(px),
             y: mm(railYs[3] - 35),
             z: mm(postFrontZ + 4),
@@ -3112,7 +3304,13 @@ export const PARAPET_MODELS = [
           label: 'Cement/Sand Grout Bedding (SSD 164)',
           dimsMm: '430 × 450 × 25 mm',
         });
-        createBoxMm(group, 410, bpH, 430, mat, {
+        const ssd164BpHoles = [];
+        for (const bx of [-150, -50, 50, 150]) {
+          for (const bz of [-165, 165]) {
+            ssd164BpHoles.push({ x: bx, z: bz, r: 17 });
+          }
+        }
+        addMesh(group, createPlateWithHolesGeoY(410, bpH, 430, ssd164BpHoles), mat, {
           x: mm(px),
           y: mm(beddingH + bpH / 2),
           name: `base_plate_${i}`,
@@ -3130,8 +3328,14 @@ export const PARAPET_MODELS = [
           }
         }
         // 2× 410×75×25 anchor plates + 2× 12×12 cross bars (Section K)
+        const ssd164AnchorGeo = createPlateWithHolesGeoY(410, 25, 75, [
+          { x: -150, z: 0, r: 17 },
+          { x: -50, z: 0, r: 17 },
+          { x: 50, z: 0, r: 17 },
+          { x: 150, z: 0, r: 17 },
+        ]);
         for (const bz of [-165, 165]) {
-          createBoxMm(group, 410, 25, 75, mats.galvanizedSteel, {
+          addMesh(group, ssd164AnchorGeo, mats.galvanizedSteel, {
             x: mm(px),
             y: mm(-400),
             z: mm(bz),
