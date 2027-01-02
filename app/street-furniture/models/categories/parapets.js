@@ -878,6 +878,159 @@ function addHorizontalGussetBolt(group, xMm, yMm, flangeBackZ, gussetFrontZ, mat
 }
 
 /**
+ * Steel RHS rail joint (SSD 141-B / SSD 143 Plan of Rail Joint Type I/II/IIIA & Sections G-G/J-J/L-L):
+ * Internal solid steel joint block (84×35×410/450/550) + 4 Nos. M24×86 vertical S.S. through-bolts,
+ * top washers & hex heads, bottom washers, hex nuts, and projecting threaded stud tails.
+ */
+function addSteelRailJoint(group, jointXMm, railYMm, railZCenterMm, jointType, mats, drawingRef, rIdx = 0) {
+  const gapMm = jointType === 'type1' ? 10 : jointType === 'type2' ? 30 : 50;
+  const blockLen = jointType === 'type1' ? 410 : jointType === 'type2' ? 450 : 550;
+  const halfGap = gapMm / 2;
+
+  createBoxMm(group, blockLen, 35, 84, mats.darkSteel, {
+    x: mm(jointXMm),
+    y: mm(railYMm),
+    z: mm(railZCenterMm),
+    name: `joint_block_${rIdx}`,
+    label: `Solid Steel Joint Block (${jointType.toUpperCase()}, ${drawingRef})`,
+    dimsMm: `${blockLen} × 84 × 35 mm`,
+  });
+
+  // 4 Nos. M24×86 S.S. bolts: 2 on each rail side at ±(halfGap+60) and ±(halfGap+160)
+  const offsets = [
+    -(halfGap + 160),
+    -(halfGap + 60),
+    halfGap + 60,
+    halfGap + 160,
+  ];
+  const rNut = 36 / Math.sqrt(3); // M24 AF 36 mm
+  const railHalfH = 25; // 100×50×5 RHS height = 50 mm
+
+  for (const dx of offsets) {
+    const bx = jointXMm + dx;
+    // Top washer + hex bolt head
+    createCylMm(group, 22, 22, 3, mats.stainlessSteel, {
+      x: mm(bx),
+      y: mm(railYMm + railHalfH + 1.5),
+      z: mm(railZCenterMm),
+      name: `joint_bolt_top_washer_${rIdx}`,
+      label: `M24 S.S. Washer (${drawingRef})`,
+    }, 16);
+    createCylMm(group, rNut, rNut, 15, mats.stainlessSteel, {
+      x: mm(bx),
+      y: mm(railYMm + railHalfH + 3 + 7.5),
+      z: mm(railZCenterMm),
+      name: `joint_bolt_head_${rIdx}`,
+      label: `M24×86 S.S. Rail Joint Bolt (${jointType.toUpperCase()}, ${drawingRef})`,
+      dimsMm: 'M24 × 86 mm (Grade A4-80)',
+      materialName: 'Stainless Steel Grade A4-80',
+    }, 6);
+    // Vertical shank through top flange, solid joint block, and bottom flange
+    createCylMm(group, 12, 12, 56, mats.stainlessSteel, {
+      x: mm(bx),
+      y: mm(railYMm),
+      z: mm(railZCenterMm),
+      name: `joint_bolt_shank_${rIdx}`,
+      label: `M24×86 Bolt Shank (${drawingRef})`,
+    }, 10);
+    // Bottom washer + hex nut + projecting threaded tail
+    createCylMm(group, 22, 22, 3, mats.stainlessSteel, {
+      x: mm(bx),
+      y: mm(railYMm - railHalfH - 1.5),
+      z: mm(railZCenterMm),
+      name: `joint_bolt_bot_washer_${rIdx}`,
+      label: `M24 S.S. Washer (${drawingRef})`,
+    }, 16);
+    createCylMm(group, rNut, rNut, 19, mats.stainlessSteel, {
+      x: mm(bx),
+      y: mm(railYMm - railHalfH - 3 - 9.5),
+      z: mm(railZCenterMm),
+      name: `joint_bolt_nut_${rIdx}`,
+      label: `M24 S.S. Hex Nut (${jointType.toUpperCase()}, ${drawingRef})`,
+      dimsMm: 'M24 (Grade A4-80)',
+      materialName: 'Stainless Steel Grade A4-80',
+    }, 6);
+    createCylMm(group, 12, 12, 6, mats.stainlessSteel, {
+      x: mm(bx),
+      y: mm(railYMm - railHalfH - 22 - 3),
+      z: mm(railZCenterMm),
+      name: `joint_bolt_tail_${rIdx}`,
+      label: `M24 Threaded Bolt End (${drawingRef})`,
+    }, 10);
+  }
+}
+
+/**
+ * Aluminium elliptical rail joint (SSD 142(1)-C / SSD 144 Elevation Rail Joint Type I/II/IIIA):
+ * Internal aluminium splice bar (80×14×580/580/855) + 10 staggered M16 S.S. hex head cap screws
+ * & washers driven from the rear C-channel into threaded holes in the splice bar.
+ */
+function addAlumRailJoint(group, jointXMm, railYMm, railBackZMm, jointType, mats, drawingRef, rIdx = 0) {
+  const gapMm = jointType === 'type1' ? 15 : jointType === 'type2' ? 35 : 50;
+  const spliceLen = jointType === 'type3a' ? 855 : 580;
+  const halfGap = gapMm / 2;
+  const firstOff = jointType === 'type3a' ? 75 : 55;
+  const pitch = jointType === 'type3a' ? 70 : 40;
+
+  // 80 mm tall × 14 mm thick splice bar seated inside elliptical hollow cavity (behind rear web z=26)
+  createBoxMm(group, spliceLen, 80, 14, mats.aluminium, {
+    x: mm(jointXMm),
+    y: mm(railYMm),
+    z: mm(railBackZMm + 33),
+    name: `alum_splice_bar_${rIdx}`,
+    label: `Aluminium Splice Bar (${jointType.toUpperCase()}, ${drawingRef})`,
+    dimsMm: `${spliceLen} × 80 × 14 mm (10 threaded M16 holes)`,
+    materialName: 'Wrought Aluminium Alloy (BS 1474:1987)',
+  });
+
+  // 10 Nos. staggered M16 S.S. hex head cap screws (5 per rail side, alternating y=±16 mm)
+  const rHead = 24 / Math.sqrt(3); // M16 AF 24 mm
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 5; k++) {
+      const bx = jointXMm + side * (halfGap + firstOff + k * pitch);
+      const by = railYMm + (k % 2 === 0 ? 16 : -16);
+      // Nylon insulating washer + S.S. washer seated at rear face of rail (z=railBackZMm)
+      createCylMm(group, 15, 15, 2.5, mats.whiteBand, {
+        x: mm(bx),
+        y: mm(by),
+        z: mm(railBackZMm - 1.25),
+        rx: Math.PI / 2,
+        name: `joint_m16_nylon_washer_${rIdx}`,
+        label: `Nylon Insulating Washer (${drawingRef})`,
+      }, 14);
+      createCylMm(group, 14, 14, 3, mats.stainlessSteel, {
+        x: mm(bx),
+        y: mm(by),
+        z: mm(railBackZMm - 4),
+        rx: Math.PI / 2,
+        name: `joint_m16_washer_${rIdx}`,
+        label: `M16 S.S. Washer (${drawingRef})`,
+      }, 14);
+      // M16 S.S. hex bolt head protruding cleanly from rear C-channel
+      createCylMm(group, rHead, rHead, 10, mats.stainlessSteel, {
+        x: mm(bx),
+        y: mm(by),
+        z: mm(railBackZMm - 10.5),
+        rx: Math.PI / 2,
+        name: `joint_m16_head_${rIdx}`,
+        label: `M16 S.S. Rail Joint Cap Screw (${jointType.toUpperCase()}, ${drawingRef})`,
+        dimsMm: 'M16 Grade A2-70 / A4-80',
+        materialName: 'Stainless Steel Grade A4-80',
+      }, 6);
+      // M16 shank passing through rear rail flange & into threaded splice bar
+      createCylMm(group, 8, 8, 40, mats.stainlessSteel, {
+        x: mm(bx),
+        y: mm(by),
+        z: mm(railBackZMm + 20),
+        rx: Math.PI / 2,
+        name: `joint_m16_shank_${rIdx}`,
+        label: `M16 S.S. Cap Screw Shank (${drawingRef})`,
+      }, 10);
+    }
+  }
+}
+
+/**
  * Adds Expamet diamond mesh infill panel (SSD 95 / SSD 99A / SSD 100A) across a vehicle parapet run.
  */
 function addVehicleMeshInfillPanel(group, xStartMm, xEndMm, heightMm, zFaceMm, railYsMm, meshMat, frameMat, drawingRef) {
@@ -1535,7 +1688,7 @@ export const PARAPET_MODELS = [
       // 3 Nos. 100×50×5 RHS Parapet Rails (optional joint gap at mid-span)
       const hasJoint = jointType !== 'none' && bays >= 1;
       const gapMm = jointType === 'type1' ? 10 : jointType === 'type2' ? 30 : jointType === 'type3a' ? 50 : 0;
-      const jointX = bays >= 2 ? startX + S : 0;
+      const jointX = startX + S / 2; // mid-bay (always clear of posts for S=1000..3000)
       const lastPostX = startX + spanLen;
       const chsRadiusMm = 57.15; // 114.3 mm OD CHS
       // Per PLAN OF END DETAIL: 750 mm from last post CL to outer face of 114.3×5 CHS
@@ -1564,16 +1717,8 @@ export const PARAPET_MODELS = [
             label: '100×50×5 RHS Parapet Rail (SSD 141-B)',
             dimsMm: `${Math.round(rightLen)} × 100 × 50 mm`,
           });
-          // Internal solid steel joint block (84×35×410/450/550)
-          const blockLen = jointType === 'type1' ? 410 : jointType === 'type2' ? 450 : 550;
-          createBoxMm(group, blockLen, 35, 84, mats.darkSteel, {
-            x: mm(jointX),
-            y: mm(ry),
-            z: mm(railZCenter),
-            name: `joint_block_${rIdx}`,
-            label: `Solid Steel Joint Block (${jointType.toUpperCase()})`,
-            dimsMm: `${blockLen} × 84 × 35 mm`,
-          });
+          // Internal solid steel joint block + 4× M24×86 S.S. bolts, washers & hex nuts
+          addSteelRailJoint(group, jointX, ry, railZCenter, jointType, mats, 'SSD 141-B', rIdx);
         } else {
           addMesh(group, createHollowRhsGeoX(straightTotalL, 50, 100, 5), mat, {
             x: mm((railStartX + straightEndX) / 2),
@@ -1685,6 +1830,7 @@ export const PARAPET_MODELS = [
       { key: 'bays', label: 'Number of Bays', type: 'range', min: 1, max: 4, step: 1, default: 2, unit: 'bays' },
       { key: 'postSpacing', label: 'Post Spacing', type: 'range', min: 1000, max: 3000, step: 250, default: 2500, unit: 'mm' },
       { key: 'inclinedStruts', label: 'Inclined Bracing Struts (SSD 142(2)-A)', type: 'toggle', default: false },
+      { key: 'jointType', label: 'Rail Joint Type', type: 'select', options: [{ value: 'none', label: 'Continuous Rails' }, { value: 'type1', label: 'Type I Joint (15mm gap)' }, { value: 'type2', label: 'Type II Joint (35mm gap, ±25mm)' }, { value: 'type3a', label: 'Type IIIA Joint (50mm gap, ±40mm)' }], default: 'none' },
       { key: 'meshInfill', label: 'Aluminium Mesh Infill (SSD 95)', type: 'toggle', default: false },
     ],
     build(params, mats) {
@@ -1693,6 +1839,7 @@ export const PARAPET_MODELS = [
       const bays = Number(params.bays);
       const S = Number(params.postSpacing);
       const hasStruts = Boolean(params.inclinedStruts);
+      const jointType = params.jointType || 'none';
       const hasMesh = Boolean(params.meshInfill);
 
       const beddingH = 20;
@@ -1865,18 +2012,50 @@ export const PARAPET_MODELS = [
         }
       }
 
-      // 3 Nos. exact elliptical wrought aluminium parapet rails
-      const railGeo = createAlumEllipticalRailGeoX(totalL);
-      for (let rIdx = 0; rIdx < railYs.length; rIdx++) {
-        addMesh(group, railGeo, alum, {
-          x: mm((railStartX + railEndX) / 2),
-          y: mm(railYs[rIdx]),
-          z: mm(railBackZ),
-          name: `alum_elliptical_rail_${rIdx}`,
-          label: 'Elliptical Aluminium Parapet Rail (SSD 142(1)-C)',
-          dimsMm: `${Math.round(totalL)} × 120 × 96 mm (Eq.1: x²/48²+y²/120²=1)`,
-          materialName: 'Wrought Aluminium Alloy (BS 1474:1987, ~5.5 kg/m)',
-        });
+      // 3 Nos. exact elliptical wrought aluminium parapet rails (optional mid-bay joint Type I/II/IIIA)
+      const hasJoint = jointType !== 'none' && bays >= 1;
+      const gapMm = jointType === 'type1' ? 15 : jointType === 'type2' ? 35 : jointType === 'type3a' ? 50 : 0;
+      const jointX = startX + S / 2;
+      if (hasJoint) {
+        const leftLen = jointX - gapMm / 2 - railStartX;
+        const rightLen = railEndX - (jointX + gapMm / 2);
+        const leftGeo = createAlumEllipticalRailGeoX(leftLen);
+        const rightGeo = createAlumEllipticalRailGeoX(rightLen);
+        for (let rIdx = 0; rIdx < railYs.length; rIdx++) {
+          const ry = railYs[rIdx];
+          addMesh(group, leftGeo, alum, {
+            x: mm(railStartX + leftLen / 2),
+            y: mm(ry),
+            z: mm(railBackZ),
+            name: `alum_elliptical_rail_${rIdx}_left`,
+            label: 'Elliptical Aluminium Parapet Rail (SSD 142(1)-C)',
+            dimsMm: `${Math.round(leftLen)} × 120 × 96 mm`,
+            materialName: 'Wrought Aluminium Alloy (BS 1474:1987, ~5.5 kg/m)',
+          });
+          addMesh(group, rightGeo, alum, {
+            x: mm(jointX + gapMm / 2 + rightLen / 2),
+            y: mm(ry),
+            z: mm(railBackZ),
+            name: `alum_elliptical_rail_${rIdx}_right`,
+            label: 'Elliptical Aluminium Parapet Rail (SSD 142(1)-C)',
+            dimsMm: `${Math.round(rightLen)} × 120 × 96 mm`,
+            materialName: 'Wrought Aluminium Alloy (BS 1474:1987, ~5.5 kg/m)',
+          });
+          addAlumRailJoint(group, jointX, ry, railBackZ, jointType, mats, 'SSD 142(1)-C', rIdx);
+        }
+      } else {
+        const railGeo = createAlumEllipticalRailGeoX(totalL);
+        for (let rIdx = 0; rIdx < railYs.length; rIdx++) {
+          addMesh(group, railGeo, alum, {
+            x: mm((railStartX + railEndX) / 2),
+            y: mm(railYs[rIdx]),
+            z: mm(railBackZ),
+            name: `alum_elliptical_rail_${rIdx}`,
+            label: 'Elliptical Aluminium Parapet Rail (SSD 142(1)-C)',
+            dimsMm: `${Math.round(totalL)} × 120 × 96 mm (Eq.1: x²/48²+y²/120²=1)`,
+            materialName: 'Wrought Aluminium Alloy (BS 1474:1987, ~5.5 kg/m)',
+          });
+        }
       }
 
       // Optional SSD 142(2)-A Inclined Bracing Struts (100×100×5 SHS)
@@ -1941,6 +2120,7 @@ export const PARAPET_MODELS = [
       { key: 'bays', label: 'Number of Bays', type: 'range', min: 1, max: 4, step: 1, default: 2, unit: 'bays' },
       { key: 'postSpacing', label: 'Post Spacing', type: 'range', min: 1000, max: 3000, step: 250, default: 2500, unit: 'mm' },
       { key: 'includeSlopedEnd', label: 'Concrete End Block (300+2800mm)', type: 'toggle', default: true },
+      { key: 'jointType', label: 'Rail Joint Type', type: 'select', options: [{ value: 'none', label: 'Continuous Rail' }, { value: 'type1', label: 'Type I Joint (10mm gap)' }, { value: 'type2', label: 'Type II Joint (30mm gap, ±25mm)' }, { value: 'type3a', label: 'Type IIIA Joint (50mm gap, ±40mm)' }], default: 'none' },
       { key: 'showConcreteWall', label: 'Show Concrete Parapet Base', type: 'toggle', default: true },
       { key: 'finish', label: 'Surface Finish', type: 'select', options: [{ value: 'galv', label: 'Hot-Dip Galvanized' }, { value: 'grey', label: 'Painted Grey (BS 18B19)' }], default: 'galv' },
     ],
@@ -1950,6 +2130,7 @@ export const PARAPET_MODELS = [
       const bays = Number(params.bays);
       const S = Number(params.postSpacing);
       const hasEnd = Boolean(params.includeSlopedEnd);
+      const jointType = params.jointType || 'none';
       const showWall = Boolean(params.showConcreteWall);
 
       const wallH = showWall ? 800 : 0;
@@ -2028,16 +2209,41 @@ export const PARAPET_MODELS = [
         });
       }
 
-      // Horizontal 100×50×5 RHS rail (stops straight — NEVER bent down!)
-      const flatLen = railFlatEndX - railStartX;
-      addMesh(group, createHollowRhsGeoX(flatLen, railH, railDepth, 5), mat, {
-        x: mm(railStartX + flatLen / 2),
-        y: mm(railCL),
-        z: mm(railCenterZ),
-        name: 'steel_top_rail',
-        label: '100×50×5 RHS Top Rail (SSD 143)',
-        dimsMm: `${Math.round(flatLen)} × 100 × 50 mm`,
-      });
+      // Horizontal 100×50×5 RHS rail (optional mid-bay joint Type I/II/IIIA; stops straight — NEVER bent down!)
+      const hasJoint = jointType !== 'none' && bays >= 1;
+      const gapMm = jointType === 'type1' ? 10 : jointType === 'type2' ? 30 : jointType === 'type3a' ? 50 : 0;
+      if (hasJoint) {
+        const jointX = startX + S / 2;
+        const leftLen = jointX - gapMm / 2 - railStartX;
+        const rightLen = railFlatEndX - (jointX + gapMm / 2);
+        addMesh(group, createHollowRhsGeoX(leftLen, railH, railDepth, 5), mat, {
+          x: mm(railStartX + leftLen / 2),
+          y: mm(railCL),
+          z: mm(railCenterZ),
+          name: 'steel_top_rail_left',
+          label: '100×50×5 RHS Top Rail (SSD 143)',
+          dimsMm: `${Math.round(leftLen)} × 100 × 50 mm`,
+        });
+        addMesh(group, createHollowRhsGeoX(rightLen, railH, railDepth, 5), mat, {
+          x: mm(jointX + gapMm / 2 + rightLen / 2),
+          y: mm(railCL),
+          z: mm(railCenterZ),
+          name: 'steel_top_rail_right',
+          label: '100×50×5 RHS Top Rail (SSD 143)',
+          dimsMm: `${Math.round(rightLen)} × 100 × 50 mm`,
+        });
+        addSteelRailJoint(group, jointX, railCL, railCenterZ, jointType, mats, 'SSD 143', 0);
+      } else {
+        const flatLen = railFlatEndX - railStartX;
+        addMesh(group, createHollowRhsGeoX(flatLen, railH, railDepth, 5), mat, {
+          x: mm(railStartX + flatLen / 2),
+          y: mm(railCL),
+          z: mm(railCenterZ),
+          name: 'steel_top_rail',
+          label: '100×50×5 RHS Top Rail (SSD 143)',
+          dimsMm: `${Math.round(flatLen)} × 100 × 50 mm`,
+        });
+      }
 
       // 10mm steel end plate welded all round and ground flat at the rail termination
       createBoxMm(group, 10, railH, railDepth, mat, {
@@ -2145,6 +2351,7 @@ export const PARAPET_MODELS = [
       { key: 'bays', label: 'Number of Bays', type: 'range', min: 1, max: 4, step: 1, default: 2, unit: 'bays' },
       { key: 'postSpacing', label: 'Post Spacing', type: 'range', min: 1000, max: 3000, step: 250, default: 2500, unit: 'mm' },
       { key: 'includeSlopedEnd', label: 'Concrete End Block (300+2800mm)', type: 'toggle', default: true },
+      { key: 'jointType', label: 'Rail Joint Type', type: 'select', options: [{ value: 'none', label: 'Continuous Rail' }, { value: 'type1', label: 'Type I Joint (15mm gap)' }, { value: 'type2', label: 'Type II Joint (35mm gap, ±25mm)' }, { value: 'type3a', label: 'Type IIIA Joint (50mm gap, ±40mm)' }], default: 'none' },
       { key: 'showConcreteWall', label: 'Show Concrete Parapet Base', type: 'toggle', default: true },
     ],
     build(params, mats) {
@@ -2153,6 +2360,7 @@ export const PARAPET_MODELS = [
       const bays = Number(params.bays);
       const S = Number(params.postSpacing);
       const hasEnd = Boolean(params.includeSlopedEnd);
+      const jointType = params.jointType || 'none';
       const showWall = Boolean(params.showConcreteWall);
 
       const wallH = showWall ? 800 : 0;
@@ -2280,16 +2488,41 @@ export const PARAPET_MODELS = [
         }
       }
 
-      // Horizontal elliptical aluminium rail (stops straight — NEVER bent down!)
-      const flatLen = railFlatEndX - railStartX;
-      addMesh(group, createAlumEllipticalRailGeoX(flatLen), alum, {
-        x: mm(railStartX + flatLen / 2),
-        y: mm(railCL),
-        z: mm(railBackZ),
-        name: 'alum_elliptical_top_rail',
-        label: 'Elliptical Aluminium Top Rail (SSD 144)',
-        dimsMm: `${Math.round(flatLen)} × 120 × 96 mm`,
-      });
+      // Horizontal elliptical aluminium rail (optional mid-bay joint Type I/II/IIIA; stops straight — NEVER bent down!)
+      const hasJoint = jointType !== 'none' && bays >= 1;
+      const gapMm = jointType === 'type1' ? 15 : jointType === 'type2' ? 35 : jointType === 'type3a' ? 50 : 0;
+      if (hasJoint) {
+        const jointX = startX + S / 2;
+        const leftLen = jointX - gapMm / 2 - railStartX;
+        const rightLen = railFlatEndX - (jointX + gapMm / 2);
+        addMesh(group, createAlumEllipticalRailGeoX(leftLen), alum, {
+          x: mm(railStartX + leftLen / 2),
+          y: mm(railCL),
+          z: mm(railBackZ),
+          name: 'alum_elliptical_top_rail_left',
+          label: 'Elliptical Aluminium Top Rail (SSD 144)',
+          dimsMm: `${Math.round(leftLen)} × 120 × 96 mm`,
+        });
+        addMesh(group, createAlumEllipticalRailGeoX(rightLen), alum, {
+          x: mm(jointX + gapMm / 2 + rightLen / 2),
+          y: mm(railCL),
+          z: mm(railBackZ),
+          name: 'alum_elliptical_top_rail_right',
+          label: 'Elliptical Aluminium Top Rail (SSD 144)',
+          dimsMm: `${Math.round(rightLen)} × 120 × 96 mm`,
+        });
+        addAlumRailJoint(group, jointX, railCL, railBackZ, jointType, mats, 'SSD 144', 0);
+      } else {
+        const flatLen = railFlatEndX - railStartX;
+        addMesh(group, createAlumEllipticalRailGeoX(flatLen), alum, {
+          x: mm(railStartX + flatLen / 2),
+          y: mm(railCL),
+          z: mm(railBackZ),
+          name: 'alum_elliptical_top_rail',
+          label: 'Elliptical Aluminium Top Rail (SSD 144)',
+          dimsMm: `${Math.round(flatLen)} × 120 × 96 mm`,
+        });
+      }
 
       // Pop-riveted aluminium elliptical end cap sealing rail termination (SSD 144 Front Elevation)
       const capShape = new THREE.Shape();
