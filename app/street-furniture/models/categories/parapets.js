@@ -492,6 +492,8 @@ function addAnchorBoltSet(parent, xMm, zMm, baseTopYMm, embedMm, boltDiaMm, mats
   label = 'Holding Down Bolt',
   materialName = 'Stainless Steel Grade A4-80 (BS EN ISO 3506)',
   showNylonWasher = true,
+  anchorNutBottomY = null,
+  anchorNutTopY = null,
 } = {}) {
   const rStud = boltDiaMm / 2;
   const nutH = Math.max(10, Math.round(boltDiaMm * 0.8));
@@ -545,17 +547,66 @@ function addAnchorBoltSet(parent, xMm, zMm, baseTopYMm, embedMm, boltDiaMm, mats
   }, 12);
 
   // Embedded shank inside footing / concrete plinth (toggled with Footings)
-  if (embedMm > 0) {
-    createCylMm(parent, rStud, rStud, embedMm, mats.stainlessSteel, {
+  const effectiveEmbed = anchorNutBottomY != null
+    ? Math.max(embedMm, baseTopYMm - (anchorNutBottomY - 3 - nutH - 8))
+    : embedMm;
+  if (effectiveEmbed > 0) {
+    createCylMm(parent, rStud, rStud, effectiveEmbed, mats.stainlessSteel, {
       x: mm(xMm),
-      y: mm(baseTopYMm - embedMm / 2),
+      y: mm(baseTopYMm - effectiveEmbed / 2),
       z: mm(zMm),
       isFooting: true,
       name: 'bolt_shank_embedded',
       label: `M${boltDiaMm} Embedded Anchor Shank`,
-      dimsMm: `Ø${boltDiaMm} × ${embedMm} mm`,
+      dimsMm: `Ø${boltDiaMm} × ${Math.round(effectiveEmbed)} mm`,
       materialName,
     }, 10);
+  }
+
+  // Washer + S.S. hex nut below the anchor plate (and above on thick 25mm anchor plates when specified)
+  if (anchorNutBottomY != null) {
+    createCylMm(parent, washerR, washerR, 3, mats.stainlessSteel, {
+      x: mm(xMm),
+      y: mm(anchorNutBottomY - 1.5),
+      z: mm(zMm),
+      isFooting: true,
+      name: 'anchor_washer_bottom',
+      label: `${label} Bottom Washer`,
+      dimsMm: `Ø${Math.round(washerR * 2)} × 3 mm`,
+      materialName,
+    }, 14);
+    createCylMm(parent, rNut, rNut, nutH, mats.stainlessSteel, {
+      x: mm(xMm),
+      y: mm(anchorNutBottomY - 3 - nutH / 2),
+      z: mm(zMm),
+      isFooting: true,
+      name: 'anchor_hex_nut_bottom',
+      label: `M${boltDiaMm} S.S. Hex Nut (Below Anchor Plate)`,
+      dimsMm: `M${boltDiaMm} (Grade A4-80)`,
+      materialName,
+    }, 6);
+  }
+  if (anchorNutTopY != null) {
+    createCylMm(parent, washerR, washerR, 3, mats.stainlessSteel, {
+      x: mm(xMm),
+      y: mm(anchorNutTopY + 1.5),
+      z: mm(zMm),
+      isFooting: true,
+      name: 'anchor_washer_top',
+      label: `${label} Top Anchor Washer`,
+      dimsMm: `Ø${Math.round(washerR * 2)} × 3 mm`,
+      materialName,
+    }, 14);
+    createCylMm(parent, rNut, rNut, nutH, mats.stainlessSteel, {
+      x: mm(xMm),
+      y: mm(anchorNutTopY + 3 + nutH / 2),
+      z: mm(zMm),
+      isFooting: true,
+      name: 'anchor_hex_nut_top',
+      label: `M${boltDiaMm} S.S. Hex Nut (Above Anchor Plate)`,
+      dimsMm: `M${boltDiaMm} (Grade A4-80)`,
+      materialName,
+    }, 6);
   }
 }
 
@@ -1491,6 +1542,7 @@ export const PARAPET_MODELS = [
         for (const [bx, bz] of boltCoords) {
           addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY + 253, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 141-B Section B)',
+            anchorNutBottomY: -253,
           });
         }
         // Anchor plate embedded 250 min below plinth top (310×260×6 centered at z=+5)
@@ -1770,6 +1822,7 @@ export const PARAPET_MODELS = [
         for (const [bx, bz] of boltCoords) {
           addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY + 253, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 142(1)-C)',
+            anchorNutBottomY: -253,
           });
         }
         createBoxMm(group, 272, 6, 310, mats.galvanizedSteel, {
@@ -1989,6 +2042,7 @@ export const PARAPET_MODELS = [
           for (const bz of [-56, 56]) {
             addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY - (wallH - 183), 16, mats, {
               label: 'M16 Holding Down Bolt (SSD 143 Section B-B)',
+              anchorNutBottomY: wallH - 183,
             });
           }
         }
@@ -2569,6 +2623,8 @@ export const PARAPET_MODELS = [
         for (const [bx, bz] of boltCoords) {
           addAnchorBoltSet(group, px + bx, bz, bpTopY, 375, 24, mats, {
             label: 'M24 Holding Down Bolt (SSD 161 Section D)',
+            anchorNutBottomY: wallH - 362.5,
+            anchorNutTopY: wallH - 337.5,
           });
         }
         // Section E: 2× 500×70×25 anchor plates + 3 cross bars (12×12 at x=±160, 20×12 at x=0)
@@ -2868,6 +2924,8 @@ export const PARAPET_MODELS = [
           for (const bz of [-165, 165]) {
             addAnchorBoltSet(group, px + bx, bz, bpTopY, bpTopY + 412.5, 30, mats, {
               label: 'M30 Holding Down Bolt (SSD 164 Section J)',
+              anchorNutBottomY: -412.5,
+              anchorNutTopY: -387.5,
             });
           }
         }
