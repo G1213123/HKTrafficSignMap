@@ -1723,13 +1723,14 @@ export const PARAPET_MODELS = [
         [120, 100],
       ];
       // Base plate & anchor plate centered at z=+5mm, so local hole z = bz - 5
+      // Section B: 5 Nos. Ø32 bolt holes + Ø50 hole centered on post CL (world z=0 -> local z=-5)
       const basePlateGeo = createPlateWithHolesGeoY(310, bpH, 260, [
-        ...boltCoords.map(([bx, bz]) => ({ x: bx, z: bz - 5, r: 14 })),
-        { x: 0, z: 0, r: 25 }, // Ø50 central grout hole (SSD 141-B)
+        ...boltCoords.map(([bx, bz]) => ({ x: bx, z: bz - 5, r: 16 })),
+        { x: 0, z: -5, r: 25 }, // Ø50 central grout hole (SSD 141-B Section B)
       ]);
       const anchorPlateGeo = createPlateWithHolesGeoY(310, 6, 260, [
-        ...boltCoords.map(([bx, bz]) => ({ x: bx, z: bz - 5, r: 14 })),
-        { x: 0, z: 0, r: 50 }, // Ø100 central hole (SSD 141-B)
+        ...boltCoords.map(([bx, bz]) => ({ x: bx, z: bz - 5, r: 16 })),
+        { x: 0, z: 0, r: 50 }, // Ø100 central hole (SSD 141-B Section A)
       ]);
       for (let i = 0; i <= bays; i++) {
         const px = startX + i * S;
@@ -2036,7 +2037,7 @@ export const PARAPET_MODELS = [
           [0, 119],
           [100, 119],
         ];
-        const boltHoles = boltCoords.map(([bx, bz]) => ({ x: bx, z: bz, r: 14 }));
+        const boltHoles = boltCoords.map(([bx, bz]) => ({ x: bx, z: bz, r: 13 })); // 5 Nos. Ø26 holes (Plan of Base Plate)
         addMesh(group, createPlateWithHolesGeoY(272, bpH, 310, boltHoles), alum, {
           x: mm(px),
           y: mm(beddingH + bpH / 2),
@@ -2050,7 +2051,10 @@ export const PARAPET_MODELS = [
             anchorPlateBottomY: -253,
           });
         }
-        addMesh(group, createPlateWithHolesGeoY(272, 6, 310, boltHoles), mats.galvanizedSteel, {
+        addMesh(group, createPlateWithHolesGeoY(272, 6, 310, [
+          ...boltHoles,
+          { x: 0, z: 0, r: 50 }, // Ø100 central hole (Elevation B)
+        ]), mats.galvanizedSteel, {
           x: mm(px),
           y: mm(-250),
           isFooting: true,
